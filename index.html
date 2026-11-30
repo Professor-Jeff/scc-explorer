@@ -414,8 +414,11 @@ function setupChrome() {
   document.getElementById('pbContinue').style.display = exam ? 'none' : '';
   if (playback) {
     var when = Q.at ? new Date(parseInt(Q.at, 36)) : null;
-    document.getElementById('pbBanner').innerHTML = '<b>Playback</b> of a submitted answer' + (Q.name ? ' by <b>' + esc(Q.name) + '</b>' : '') +
-      (when && !isNaN(when) ? ', submitted ' + when.toLocaleString() : '') + '. Step through it with the controls; this view is read-only.';
+    document.getElementById('pbBanner').innerHTML =
+      '<div style="font-size:1.35rem;font-weight:700;margin-bottom:.2rem">' + (Q.name ? esc(Q.name) : '<i style="color:var(--bad)">(no name given)</i>') + '</div>' +
+      '<b>Playback</b> of a submitted answer' + (when && !isNaN(when) ? ', submitted ' + when.toLocaleString() : '') +
+      '. Step through it with the controls; this view is read-only.';
+    document.title = (Q.name || 'No name') + ' · SCC answer';
   }
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
