@@ -437,6 +437,8 @@ document.addEventListener('click', function (ev) {
 
 function setupChrome() {
   var exam = !!(Q.lock || Q.per);
+  // no instructor link while a student is answering an exam (playback and practice keep it)
+  document.getElementById('keyLink').parentNode.style.display = exam && !playback && !instructor ? 'none' : '';
   document.getElementById('practiceBar').style.display = exam ? 'none' : '';
   document.getElementById('checkBtn').style.display = isPracticeSeed(Q.s) || instructor ? '' : 'none';
   document.getElementById('showAnsBtn').style.display = isPracticeSeed(Q.s) || instructor ? '' : 'none';
