@@ -352,10 +352,23 @@ function readHash() {
 }
 function enc(v) { return encodeURIComponent(v).replace(/%3A/g, ':').replace(/%2F/gi, '/'); }
 function buildHash(extra) {
-  var q = Object.assign({}, Q, extra || {}), keys = ['s', 'n', 'lock', 'per', 'name', 'p', 'at', 'a'], parts = [];
-  keys.forEach(function (k) { if (q[k] !== undefined && q[k] !== '' && q[k] !== null) parts.push(k + '=' + enc(q[k])); });
+  var q = Object.assign({}, Q, extra || {}), parts = [];
+  SEALED.forEach(function (k) { if (q[k] !== undefined && q[k] !== '' && q[k] !== null) parts.push(k + '=' + enc(q[k])); });
+  if (q.a || q.p) parts.push('z=' + seal(q));
   return '#' + parts.join('&');
 }
+/* Seal: a keyed checksum over every field of the link (graph, name, each step
+   and its timing, submit time). Hand-edited links fail it. It only keeps
+   honest people honest: the key is in this file, so it can be forged by
+   someone who reads the code.                                              */
+var SEALED = ['s', 'n', 'lock', 'per', 'name', 'p', 'at', 'a'];
+var _k = [108,105,105,60,105,106,105,111,63,57,59,105,57,106,106,60,109,56,104,98,109,60,62,60].map(function (c) { return String.fromCharCode(c ^ 0x5a); }).join('');
+function seal(q) {
+  var str = SEALED.map(function (k) { return k + '=' + (q[k] === undefined || q[k] === null ? '' : String(q[k])); }).join('&');
+  var a = hashStr(_k + '|' + str), b = hashStr(str + '|' + _k + '|' + a);
+  return a.toString(36).padStart(7, '0') + b.toString(36).padStart(7, '0');
+}
+function sealOk(q) { return !q.a && !q.p ? true : q.z === seal(q); }
 function practiceSeed() { var c = 'abcdefghjkmnpqrstuvwxyz23456789', s = ''; for (var i = 0; i < 6; i++) s += c[Math.floor(Math.random() * c.length)]; return s; }
 function isPracticeSeed(s) { return /^[a-z0-9]{6}$/.test(s || '') && !Q.lock && !Q.per; }
 
@@ -384,6 +397,9 @@ function load() {
   var n = Math.max(3, Math.min(16, parseInt(Q.n, 10) || 8)); Q.n = String(n);
   G = generate(graphSeed(), n);
   TRUE = sccs(G); REACH = reach(G);
+  sealBad = !sealOk(Q);
+  sealDropped = false;
+  if (sealBad && !playback && Q.a) { delete Q.a; sealDropped = true; }   // refuse hand-typed answers (else the page would re-seal them)
   ops = decodeOps(Q.a, n);
   states = replay(n, ops);
   view = states.length - 1;
@@ -393,8 +409,10 @@ function load() {
   setupChrome();
   renderAll();
   document.getElementById('feedback').innerHTML = '';
+  if (sealDropped) document.getElementById('feedback').innerHTML = '<div class="fb bad">The answers in this link were edited by hand, so they were not loaded. Start from an empty answer.</div>';
   if (!playback && (Q.lock || Q.per) && !Q.name) askName();
 }
+var sealBad = false, sealDropped = false;
 
 function setupChrome() {
   var exam = !!(Q.lock || Q.per);
@@ -417,7 +435,9 @@ function setupChrome() {
     document.getElementById('pbBanner').innerHTML =
       '<div style="font-size:1.35rem;font-weight:700;margin-bottom:.2rem">' + (Q.name ? esc(Q.name) : '<i style="color:var(--bad)">(no name given)</i>') + '</div>' +
       '<b>Playback</b> of a submitted answer' + (when && !isNaN(when) ? ', submitted ' + when.toLocaleString() : '') +
-      '. Step through it with the controls; this view is read-only.';
+      '. Step through it with the controls; this view is read-only.' +
+      (!Q.lock ? '<div class="fb info" style="margin:.5rem 0 0">Practice-mode link (no <code>lock=1</code>): not taken from an exam link.</div>' : '') +
+      (sealBad ? '<div class="fb bad" style="margin:.5rem 0 0"><b>⚠ This link was edited after it was created.</b> Its steps, times and answer may not be what the student actually did in the page.</div>' : '');
     document.title = (Q.name || 'No name') + ' · SCC answer';
   }
 }

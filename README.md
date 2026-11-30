@@ -20,8 +20,16 @@ All state lives in the URL hash.
 | Exam, a different graph per student (seeded by seed + name) | `…/#s=FINAL-A&n=10&lock=1&per=1` |
 
 Parameters: `s` seed, `n` vertices (3–16), `lock=1` exam mode (asks for a
-name, hides New graph / Check / Show answer), `per=1` per-student graph,
-`name`, `a` action log, `p=1` playback, `at` submit time (ms, base 36).
+name, hides New graph / **Seal (`z`).** Every link with answers carries a keyed checksum over all
+the other fields (graph, name, every step and its timing, submit time).
+Playback shows a red "edited after it was created" warning when it fails, and
+the editing page refuses to load hand-typed answers (it would otherwise
+re-seal them). It keeps honest people honest; the key is in the page, so
+someone who reads the code can forge it. Playback also notes links without
+`lock=1` (practice-mode links).
+
+Check / Show answer), `per=1` per-student graph,
+`name`, `a` action log, `z` seal, `p=1` playback, `at` submit time (ms, base 36).
 
 Action log: `<seconds since previous step><op><payload>` joined by `_`:
 `n3.5.7` new group, `m2:3.5` move into group 2 (`mx:` = unassign), `d2`
