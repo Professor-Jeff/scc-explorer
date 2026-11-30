@@ -1,0 +1,36 @@
+# Strongly Connected Components
+
+**Live:** https://professor-jeff.github.io/scc-explorer/
+
+A single-file, in-browser exercise for COMP 220. Students get a random
+directed graph and put its vertices into groups, one group per strongly
+connected component: select vertices (in the picture or the panel) and make a
+group, drag chips between groups, undo, start over. **Submit** produces a link
+that records the graph, the student's name, the final groups and every step
+with timing; opening it plays the answer back (step, scrub, play).
+
+## Links
+
+All state lives in the URL hash.
+
+| Purpose | Link |
+| --- | --- |
+| Practice (random graph, Check and Show answer available) | `https://professor-jeff.github.io/scc-explorer/` |
+| Exam, same graph for everyone | `…/#s=FINAL-A&n=10&lock=1` |
+| Exam, a different graph per student (seeded by seed + name) | `…/#s=FINAL-A&n=10&lock=1&per=1` |
+
+Parameters: `s` seed, `n` vertices (3–16), `lock=1` exam mode (asks for a
+name, hides New graph / Check / Show answer), `per=1` per-student graph,
+`name`, `a` action log, `p=1` playback, `at` submit time (ms, base 36).
+
+Action log: `<seconds since previous step><op><payload>` joined by `_`:
+`n3.5.7` new group, `m2:3.5` move into group 2 (`mx:` = unassign), `d2`
+dissolve group 2, `r` start over, `u` undo.
+
+Check / Show answer / grading are offered only for practice seeds (six
+lowercase letters/digits, no `lock`/`per`). For any other seed they need the
+instructor key (footer "instructor" link); the page stores only its SHA-256.
+
+## Deploying
+
+Edit `index.html` and push to `main`. GitHub Pages redeploys within about a minute.

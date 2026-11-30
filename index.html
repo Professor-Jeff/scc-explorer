@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strongly Connected Components</title>
+<style>
+  :root {
+    --ink: #1f2328; --muted: #656d76; --line: #d0d7de; --bg: #f6f8fa; --card: #fff;
+    --accent: #2563eb; --sel: #f59e0b; --ok: #1b7f2a; --bad: #b42318;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { padding: .8rem 1rem .4rem; max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 1.35rem; margin: 0 0 .25rem; }
+  .prompt { margin: 0; color: var(--ink); max-width: 60rem; line-height: 1.4; }
+  .meta { color: var(--muted); font-size: .9rem; margin-top: .3rem; }
+  main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 1rem; padding: .5rem 1rem 1.5rem; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .75rem; }
+  .bar { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; margin-bottom: .5rem; }
+  .bar .grow { flex: 1; }
+  button { font: inherit; font-size: .92rem; padding: .35rem .7rem; border: 1px solid #b6bec8; border-radius: 6px; background: #fff; cursor: pointer; color: var(--ink); }
+  button:hover:not(:disabled) { background: #eef2f6; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { background: #1d4ed8; }
+  select, input[type=text] { font: inherit; font-size: .92rem; padding: .3rem .4rem; border: 1px solid #b6bec8; border-radius: 6px; }
+  #graph { width: 100%; height: auto; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .node circle { stroke: #333; stroke-width: 2; cursor: pointer; }
+  .node text { font-weight: 700; font-size: 17px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+  .node.selected circle { stroke: var(--sel); stroke-width: 5; }
+  .node.hl circle { stroke: var(--accent); stroke-width: 5; }
+  .edge { fill: none; stroke: #59636e; stroke-width: 1.8; }
+  .hint { color: var(--muted); font-size: .85rem; margin: .4rem 0 0; }
+  /* answer panel */
+  .zone { border: 2px dashed transparent; border-radius: 8px; padding: .45rem; margin-bottom: .5rem; background: #f8fafc; }
+  .zone.group { border: 2px solid var(--gc, #999); background: color-mix(in srgb, var(--gc, #999) 9%, white); }
+  .zone.dropok { border-style: dashed !important; border-color: var(--accent) !important; background: #e8f0fe; }
+  .zone h3 { margin: 0 0 .35rem; font-size: .92rem; display: flex; align-items: center; gap: .4rem; }
+  .zone h3 .count { color: var(--muted); font-weight: 400; }
+  .zone h3 .sp { flex: 1; }
+  .zone h3 button { font-size: .78rem; padding: .15rem .45rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: .35rem; min-height: 2.1rem; align-items: center; }
+  .chips .empty { color: var(--muted); font-size: .85rem; font-style: italic; }
+  .chip { width: 2.1rem; height: 2.1rem; border-radius: 50%; border: 2px solid #333; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; background: #fff; }
+  .chip.selected { outline: 4px solid var(--sel); outline-offset: 1px; }
+  .chip.dragging { opacity: .3; }
+  #ghost { position: fixed; pointer-events: none; z-index: 50; display: flex; gap: .25rem; transform: translate(-50%, -50%); }
+  #ghost .chip { box-shadow: 0 4px 12px rgba(0,0,0,.25); cursor: grabbing; }
+  .newzone { border: 2px dashed #9aa4af; color: var(--muted); text-align: center; padding: .7rem .4rem; border-radius: 8px; cursor: pointer; font-size: .92rem; }
+  .newzone:hover { background: #eef2f6; }
+  .newzone.dropok { border-color: var(--accent); background: #e8f0fe; color: var(--accent); }
+  /* feedback */
+  #feedback { margin-top: .6rem; }
+  .fb { border-radius: 8px; padding: .55rem .7rem; margin-bottom: .45rem; font-size: .92rem; line-height: 1.35; }
+  .fb.ok { background: #e8f5ea; color: var(--ok); }
+  .fb.bad { background: #fdecea; color: var(--bad); }
+  .fb.info { background: #eef2f6; color: var(--ink); }
+  .fb b { font-weight: 700; }
+  /* playback */
+  #playback { display: none; }
+  body.pb #playback { display: block; }
+  body.pb .editonly { display: none !important; }
+  body:not(.pb) .pbonly { display: none !important; }
+  .scrub { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  .scrub input[type=range] { flex: 1; min-width: 10rem; }
+  #steplog { max-height: 14rem; overflow: auto; margin: .5rem 0 0; padding: 0; list-style: none; font-size: .88rem; border-top: 1px solid var(--line); }
+  #steplog li { padding: .2rem .35rem; border-bottom: 1px solid #eef0f2; cursor: pointer; display: flex; gap: .5rem; }
+  #steplog li .t { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 3.2rem; }
+  #steplog li.cur { background: #e8f0fe; }
+  #steplog li.future { color: #9aa4af; }
+  .banner { background: #fff7e0; border: 1px solid #f2d38a; border-radius: 8px; padding: .5rem .7rem; margin-bottom: .6rem; font-size: .92rem; }
+  /* dialogs */
+  dialog { border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; max-width: 34rem; width: calc(100% - 2rem); }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  dialog h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
+  dialog textarea { width: 100%; font: .85rem ui-monospace, Menlo, monospace; padding: .4rem; border: 1px solid #b6bec8; border-radius: 6px; resize: vertical; }
+  dialog .row { display: flex; gap: .5rem; justify-content: flex-end; margin-top: .6rem; flex-wrap: wrap; }
+  .warn { color: var(--bad); font-weight: 600; }
+  footer { text-align: center; color: var(--muted); font-size: .8rem; padding-bottom: 1rem; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Strongly Connected Components</h1>
+  <p class="prompt">Find the <b>strongly connected components</b> of the directed graph below. Put every vertex into a group so that each group is exactly one SCC: two vertices belong together when each can reach the other by following arrows. A vertex that is in no cycle is a group by itself.</p>
+  <div class="meta" id="meta"></div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="bar editonly" id="practiceBar">
+      <label>Vertices
+        <select id="sizeSel"></select>
+      </label>
+      <button id="newGraphBtn">New graph</button>
+      <span class="grow"></span>
+      <button id="showAnsBtn" title="Color the graph by its true SCCs">Show answer</button>
+    </div>
+    <svg id="graph" viewBox="0 0 600 520" aria-label="Directed graph"></svg>
+    <p class="hint editonly">Click vertices to select them (here or in the panel), then make a group from the selection. Drag chips between groups. You can also drag vertices in the picture to untangle it.</p>
+  </section>
+
+  <section>
+    <div class="card" id="playback">
+      <div class="banner" id="pbBanner"></div>
+      <div class="scrub">
+        <button id="pbFirst" title="Start">⏮</button>
+        <button id="pbPrev" title="Back one step">◀</button>
+        <button id="pbPlay">▶ Play</button>
+        <button id="pbNext" title="Forward one step">▶</button>
+        <button id="pbLast" title="Final answer">⏭</button>
+        <input type="range" id="pbRange" min="0" max="0" value="0">
+      </div>
+      <div class="meta" id="pbInfo"></div>
+      <ul id="steplog"></ul>
+      <div class="bar" style="margin-top:.6rem">
+        <span class="grow"></span>
+        <button id="pbGrade" class="pbonly">Grade this answer</button>
+        <button id="pbContinue" class="pbonly">Keep working from this step</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="bar editonly">
+        <button id="undoBtn" title="Undo (⌘Z / Ctrl+Z)">↶ Undo</button>
+        <button id="clearSelBtn">Clear selection</button>
+        <button id="resetBtn">Start over</button>
+        <span class="grow"></span>
+        <button id="checkBtn">Check</button>
+        <button id="submitBtn" class="primary">Submit…</button>
+      </div>
+      <div id="panel"></div>
+      <div id="feedback"></div>
+    </div>
+  </section>
+</main>
+<footer>COMP 220 · <a href="#" id="keyLink">instructor</a></footer>
+<div id="ghost"></div>
+
+<dialog id="nameDlg">
+  <h2>Your name</h2>
+  <p id="nameWhy">Enter your name as it appears in Canvas. It is recorded in your submission link.</p>
+  <input type="text" id="nameInput" style="width:100%" autocomplete="name">
+  <div class="row"><button id="nameOk" class="primary">Start</button></div>
+</dialog>
+
+<dialog id="submitDlg">
+  <h2>Submit your answer</h2>
+  <p id="submitWarn" class="warn"></p>
+  <p>Copy this link and paste it into your Canvas answer. It records your graph, your groups, and every step you took, so your instructor can play it back.</p>
+  <textarea id="submitLink" rows="5" readonly></textarea>
+  <p class="meta" id="copyMsg"></p>
+  <div class="row">
+    <button id="openLinkBtn">Open playback</button>
+    <button id="copyBtn" class="primary">Copy link</button>
+    <button id="submitClose">Close</button>
+  </div>
+</dialog>
+
+<script>
+(function () {
+'use strict';
+
+/* ================= seeded randomness ================= */
+function hashStr(str) {               // cyrb53 -> 32-bit seed
+  var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (var i = 0; i < str.length; i++) {
+    var ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 ^ h1) >>> 0;
+}
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    var t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function shuffle(arr, rnd) {
+  for (var i = arr.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)); var t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
+  return arr;
+}
+
+/* ================= graph generation =================
+   Plant components in a topological order: each multi-vertex component gets a
+   cycle through its members plus a few extra internal edges; edges between
+   components only go forward in the order, so the planted sets are exactly
+   the SCCs. Labels are shuffled so components are not numbered together.   */
+function generate(seedStr, n) {
+  var rnd = mulberry32(hashStr('scc|' + seedStr + '|' + n));
+  var sizes = [], left = n;
+  while (left > 0) {
+    var r = rnd(), s = r < .2 ? 1 : r < .42 ? 2 : r < .72 ? 3 : r < .9 ? 4 : 5;
+    s = Math.min(s, left);
+    if (s === 1 && sizes.filter(function (x) { return x === 1; }).length >= Math.max(1, Math.floor(n / 4))) s = Math.min(2, left);
+    sizes.push(s); left -= s;
+  }
+  if (sizes.every(function (x) { return x === 1; }) && n >= 3) sizes = [3].concat(sizes.slice(3));
+  var labels = shuffle(Array.from({ length: n }, function (_, i) { return i; }), rnd);
+  var comps = [], k = 0;
+  sizes.forEach(function (sz) { comps.push(labels.slice(k, k + sz)); k += sz; });
+  shuffle(comps, rnd);                                  // topological order of components
+
+  var edges = new Set();
+  function add(u, v) { if (u !== v) edges.add(u + '>' + v); }
+  comps.forEach(function (c) {
+    if (c.length < 2) return;
+    var cyc = shuffle(c.slice(), rnd);
+    for (var i = 0; i < cyc.length; i++) add(cyc[i], cyc[(i + 1) % cyc.length]);
+    if (c.length >= 3) c.forEach(function (u) { c.forEach(function (v) { if (u !== v && rnd() < .18) add(u, v); }); });
+  });
+  function pick(c) { return c[Math.floor(rnd() * c.length)]; }
+  for (var j = 1; j < comps.length; j++) {               // keep it weakly connected
+    var i0 = Math.floor(rnd() * j);
+    if (rnd() < .5) add(pick(comps[i0]), pick(comps[j]));
+    else { add(pick(comps[Math.max(0, j - 1)]), pick(comps[j])); }
+  }
+  var extra = Math.round(n * .45);                       // forward "decoy" edges
+  for (var e = 0; e < extra * 3 && extra > 0; e++) {
+    var a = Math.floor(rnd() * comps.length), b = Math.floor(rnd() * comps.length);
+    if (a === b) continue;
+    if (a > b) { var t = a; a = b; b = t; }
+    var before = edges.size; add(pick(comps[a]), pick(comps[b]));
+    if (edges.size > before) extra--;
+  }
+  var list = Array.from(edges).map(function (s) { var p = s.split('>'); return [+p[0], +p[1]]; });
+  list.sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; });
+  return { n: n, edges: list, pos: layout(n, list, rnd) };
+}
+
+function layout(n, edges, rnd) {
+  var W = 600, H = 520, P = [];
+  for (var i = 0; i < n; i++) { var a = 2 * Math.PI * i / n + rnd() * .3; P.push({ x: W / 2 + 180 * Math.cos(a), y: H / 2 + 170 * Math.sin(a) }); }
+  shuffle(P, rnd);
+  var kk = Math.sqrt(W * H / n) * .62, temp = 60;
+  for (var it = 0; it < 400; it++) {
+    var D = P.map(function () { return { x: 0, y: 0 }; });
+    for (var u = 0; u < n; u++) for (var v = u + 1; v < n; v++) {
+      var dx = P[u].x - P[v].x, dy = P[u].y - P[v].y, d = Math.max(1, Math.hypot(dx, dy)), f = kk * kk / d;
+      D[u].x += dx / d * f; D[u].y += dy / d * f; D[v].x -= dx / d * f; D[v].y -= dy / d * f;
+    }
+    edges.forEach(function (e) {
+      var u = e[0], v = e[1], dx = P[u].x - P[v].x, dy = P[u].y - P[v].y, d = Math.max(1, Math.hypot(dx, dy)), f = d * d / kk;
+      D[u].x -= dx / d * f; D[u].y -= dy / d * f; D[v].x += dx / d * f; D[v].y += dy / d * f;
+    });
+    for (var w = 0; w < n; w++) {
+      D[w].x += (W / 2 - P[w].x) * .02 * kk / 10; D[w].y += (H / 2 - P[w].y) * .02 * kk / 10;
+      var dl = Math.max(1e-6, Math.hypot(D[w].x, D[w].y)), m = Math.min(dl, temp);
+      P[w].x += D[w].x / dl * m; P[w].y += D[w].y / dl * m;
+    }
+    temp = Math.max(1.5, temp * .985);
+  }
+  var xs = P.map(function (p) { return p.x; }), ys = P.map(function (p) { return p.y; });
+  var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+  // fill the box; allow up to 1.6x stretch in one axis so tall/flat layouts use the space
+  var M = 40, sx = (W - 2 * M) / Math.max(1, x1 - x0), sy = (H - 2 * M) / Math.max(1, y1 - y0);
+  sx = Math.min(sx, sy * 1.6); sy = Math.min(sy, sx * 1.6);
+  return P.map(function (p) { return { x: M + (p.x - x0) * sx + ((W - 2 * M) - (x1 - x0) * sx) / 2, y: M + (p.y - y0) * sy + ((H - 2 * M) - (y1 - y0) * sy) / 2 }; });
+}
+
+/* ================= SCCs (Tarjan) + reachability ================= */
+function sccs(G) {
+  var adj = adjOf(G), idx = 0, st = [], on = [], ix = [], low = [], out = [];
+  for (var i = 0; i < G.n; i++) ix[i] = -1;
+  function dfs(u) {
+    ix[u] = low[u] = idx++; st.push(u); on[u] = true;
+    adj[u].forEach(function (v) {
+      if (ix[v] < 0) { dfs(v); low[u] = Math.min(low[u], low[v]); }
+      else if (on[v]) low[u] = Math.min(low[u], ix[v]);
+    });
+    if (low[u] === ix[u]) { var c = [], w; do { w = st.pop(); on[w] = false; c.push(w); } while (w !== u); out.push(c.sort(num)); }
+  }
+  for (var s = 0; s < G.n; s++) if (ix[s] < 0) dfs(s);
+  return out.sort(function (a, b) { return a[0] - b[0]; });
+}
+function adjOf(G) { var adj = Array.from({ length: G.n }, function () { return []; }); G.edges.forEach(function (e) { adj[e[0]].push(e[1]); }); return adj; }
+function reach(G) {
+  var adj = adjOf(G);
+  return adj.map(function (_, s) {
+    var seen = new Array(G.n).fill(false), q = [s]; seen[s] = true;
+    while (q.length) { var u = q.shift(); adj[u].forEach(function (v) { if (!seen[v]) { seen[v] = true; q.push(v); } }); }
+    return seen;
+  });
+}
+function num(a, b) { return a - b; }
+
+/* ================= answer state as an action log =================
+   ops:  n ids        new group from ids
+         m g ids      move ids to group g (g = -1: unassigned)
+         d g          dissolve group g
+         r            start over
+         u            undo previous op
+   Encoded as <seconds since previous><op><payload>, joined by "_":
+     4n3.5.7   12m0:2   3mx:5   7d1   2r   1u                                  */
+function emptyState(n) { return { assign: new Array(n).fill(-1), order: [], next: 0 }; }
+function cloneState(s) { return { assign: s.assign.slice(), order: s.order.slice(), next: s.next }; }
+function applyOp(s, op) {
+  var t = cloneState(s);
+  if (op.op === 'n') { var g = t.next++; t.order.push(g); op.ids.forEach(function (v) { t.assign[v] = g; }); }
+  else if (op.op === 'm') { op.ids.forEach(function (v) { t.assign[v] = op.g; }); if (op.g >= 0 && t.order.indexOf(op.g) < 0) t.order.push(op.g); }
+  else if (op.op === 'd') { t.assign = t.assign.map(function (x) { return x === op.g ? -1 : x; }); }
+  else if (op.op === 'r') { t.assign.fill(-1); }
+  t.order = t.order.filter(function (g) { return t.assign.indexOf(g) >= 0; });   // empty groups vanish
+  return t;
+}
+function replay(n, ops) {             // states[k] = after first k ops
+  var states = [emptyState(n)], stack = [];
+  ops.forEach(function (op) {
+    var cur = states[states.length - 1];
+    if (op.op === 'u') { states.push(stack.length ? stack.pop() : cur); }
+    else { stack.push(cur); states.push(applyOp(cur, op)); }
+  });
+  return states;
+}
+function encodeOps(ops) {
+  return ops.map(function (o) {
+    var p = o.op === 'n' ? o.ids.join('.') : o.op === 'm' ? (o.g < 0 ? 'x' : o.g) + ':' + o.ids.join('.') : o.op === 'd' ? String(o.g) : '';
+    return o.dt + o.op + p;
+  }).join('_');
+}
+function decodeOps(str, n) {
+  if (!str) return [];
+  var ids = function (s) { return s.split('.').filter(Boolean).map(Number).filter(function (v) { return v >= 0 && v < n; }); };
+  return str.split('_').map(function (tok) {
+    var m = /^(\d+)([nmdru])(.*)$/.exec(tok); if (!m) return null;
+    var o = { dt: +m[1], op: m[2] };
+    if (o.op === 'n') o.ids = ids(m[3]);
+    else if (o.op === 'm') { var q = m[3].split(':'); o.g = q[0] === 'x' ? -1 : +q[0]; o.ids = ids(q[1] || ''); }
+    else if (o.op === 'd') o.g = +m[3];
+    return o;
+  }).filter(Boolean);
+}
+
+/* ================= URL hash =================
+   #s=<seed>&n=<vertices>[&lock=1][&per=1][&name=..][&a=<ops>][&p=1][&at=<ms base36>]
+   lock=1  exam mode: no new graph / size / check / answer
+   per=1   each student's graph is seeded by seed + their name
+   p=1     playback (a submitted answer)                                     */
+var Q = {};
+function readHash() {
+  var h = location.hash.replace(/^#/, ''), out = {};
+  h.split('&').forEach(function (kv) { if (!kv) return; var i = kv.indexOf('='); var k = i < 0 ? kv : kv.slice(0, i); var v = i < 0 ? '' : kv.slice(i + 1); try { out[k] = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) { out[k] = v; } });
+  return out;
+}
+function enc(v) { return encodeURIComponent(v).replace(/%3A/g, ':').replace(/%2F/gi, '/'); }
+function buildHash(extra) {
+  var q = Object.assign({}, Q, extra || {}), keys = ['s', 'n', 'lock', 'per', 'name', 'p', 'at', 'a'], parts = [];
+  keys.forEach(function (k) { if (q[k] !== undefined && q[k] !== '' && q[k] !== null) parts.push(k + '=' + enc(q[k])); });
+  return '#' + parts.join('&');
+}
+function practiceSeed() { var c = 'abcdefghjkmnpqrstuvwxyz23456789', s = ''; for (var i = 0; i < 6; i++) s += c[Math.floor(Math.random() * c.length)]; return s; }
+function isPracticeSeed(s) { return /^[a-z0-9]{6}$/.test(s || '') && !Q.lock && !Q.per; }
+
+/* ================= instructor key (hash only; key itself not in source) ================= */
+var KEY_HASH = '2452ae6f6e5af04e4fbda87f2b2dad6d2d00b047eb0a7ca1337ee8281df67d86';
+var instructor = false;
+async function sha256(s) {
+  var b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(b)).map(function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+}
+async function tryKey(k) { try { if (k && await sha256(k.trim()) === KEY_HASH) { localStorage.setItem('scc_key', k.trim()); instructor = true; return true; } } catch (e) {} return false; }
+
+/* ================= app state ================= */
+var G, TRUE, REACH, ops = [], states = [], view = 0, selected = new Set(), lastT = Date.now(), showAns = false, playTimer = null, playback = false;
+var PALETTE = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#76b7b2', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#86bcb6', '#d37295', '#8cd17d', '#a0cbe8', '#ffbe7d'];
+function gColor(g) { return PALETTE[g % PALETTE.length]; }
+function gName(g) { var s = '', x = g; do { s = String.fromCharCode(65 + x % 26) + s; x = Math.floor(x / 26) - 1; } while (x >= 0); return s; }
+function textOn(hex) { var r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16); return (r * .299 + g * .587 + b * .114) > 150 ? '#111' : '#fff'; }
+function cur() { return states[view]; }
+function graphSeed() { return Q.per ? Q.s + '/' + (Q.name || '').trim().toLowerCase().replace(/\s+/g, ' ') : Q.s; }
+
+function load() {
+  Q = readHash();
+  playback = Q.p === '1';
+  if (!Q.s) { Q.s = practiceSeed(); Q.n = Q.n || '8'; }
+  var n = Math.max(3, Math.min(16, parseInt(Q.n, 10) || 8)); Q.n = String(n);
+  G = generate(graphSeed(), n);
+  TRUE = sccs(G); REACH = reach(G);
+  ops = decodeOps(Q.a, n);
+  states = replay(n, ops);
+  view = states.length - 1;
+  selected.clear(); showAns = false; lastT = Date.now(); stopPlay();
+  document.body.classList.toggle('pb', playback);
+  if (!playback) history.replaceState(null, '', buildHash());
+  setupChrome();
+  renderAll();
+  document.getElementById('feedback').innerHTML = '';
+  if (!playback && (Q.lock || Q.per) && !Q.name) askName();
+}
+
+function setupChrome() {
+  var exam = !!(Q.lock || Q.per);
+  document.getElementById('practiceBar').style.display = exam ? 'none' : '';
+  document.getElementById('checkBtn').style.display = isPracticeSeed(Q.s) || instructor ? '' : 'none';
+  document.getElementById('showAnsBtn').style.display = isPracticeSeed(Q.s) || instructor ? '' : 'none';
+  var sel = document.getElementById('sizeSel'); sel.innerHTML = '';
+  for (var k = 5; k <= 12; k++) { var o = document.createElement('option'); o.value = k; o.textContent = k; if (String(k) === Q.n) o.selected = true; sel.appendChild(o); }
+  svg.style.visibility = Q.per && !Q.name ? 'hidden' : '';   // per-student graph depends on the name
+  var meta = [];
+  if (Q.name) meta.push('Student: <b>' + esc(Q.name) + '</b>');
+  meta.push('Graph <code>' + esc(Q.s) + '</code>, ' + G.n + ' vertices, ' + G.edges.length + ' edges');
+  if (exam) meta.push('exam mode');
+  if (instructor) meta.push('instructor view');
+  document.getElementById('meta').innerHTML = meta.join(' · ');
+  document.getElementById('pbGrade').style.display = (isPracticeSeed(Q.s) || instructor) ? '' : 'none';
+  document.getElementById('pbContinue').style.display = exam ? 'none' : '';
+  if (playback) {
+    var when = Q.at ? new Date(parseInt(Q.at, 36)) : null;
+    document.getElementById('pbBanner').innerHTML = '<b>Playback</b> of a submitted answer' + (Q.name ? ' by <b>' + esc(Q.name) + '</b>' : '') +
+      (when && !isNaN(when) ? ', submitted ' + when.toLocaleString() : '') + '. Step through it with the controls; this view is read-only.';
+  }
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+/* ================= recording ================= */
+function record(op) {
+  if (playback) return;
+  var now = Date.now(); op.dt = Math.max(0, Math.round((now - lastT) / 1000)); lastT = now;
+  ops.push(op); states.push(op.op === 'u' ? null : applyOp(cur(), op));
+  if (op.op === 'u') states = replay(G.n, ops);
+  view = states.length - 1;
+  Q.a = encodeOps(ops);
+  history.replaceState(null, '', buildHash());
+  document.getElementById('feedback').innerHTML = '';
+  renderAll();
+}
+function canUndo() { var depth = 0; for (var i = ops.length - 1; i >= 0; i--) { if (ops[i].op === 'u') depth++; else if (depth) depth--; else return true; } return false; }
+function movable(ids, g) { return ids.filter(function (v) { return cur().assign[v] !== g; }).sort(num); }
+
+/* ================= rendering ================= */
+var svg = document.getElementById('graph'), NS = 'http://www.w3.org/2000/svg', R = 21;
+function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function nodeFill(v) {
+  if (showAns) { var ci = TRUE.findIndex(function (c) { return c.indexOf(v) >= 0; }); return TRUE[ci].length > 1 ? PALETTE[ci % PALETTE.length] : '#ffffff'; }
+  var g = cur().assign[v]; return g < 0 ? '#ffffff' : gColor(g);
+}
+var hlGroup = null;
+function renderGraph() {
+  svg.innerHTML = '';
+  var defs = el('defs', {}, svg), mk = el('marker', { id: 'arr', viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+  el('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#59636e' }, mk);
+  var has = new Set(G.edges.map(function (e) { return e[0] + '>' + e[1]; }));
+  var eg = el('g', {}, svg);
+  G.edges.forEach(function (e) {
+    var a = G.pos[e[0]], b = G.pos[e[1]], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+    var bend = has.has(e[1] + '>' + e[0]) ? 26 : 0;
+    var mx = (a.x + b.x) / 2 - dy / d * bend, my = (a.y + b.y) / 2 + dx / d * bend;
+    function trim(p, q, r) { var ux = q.x - p.x, uy = q.y - p.y, l = Math.hypot(ux, uy) || 1; return { x: p.x + ux / l * r, y: p.y + uy / l * r }; }
+    var c = { x: mx, y: my }, s = trim(a, bend ? c : b, R), t = trim(b, bend ? c : a, R + 2);
+    el('path', { class: 'edge', d: bend ? 'M' + s.x + ',' + s.y + ' Q' + mx + ',' + my + ' ' + t.x + ',' + t.y : 'M' + s.x + ',' + s.y + ' L' + t.x + ',' + t.y, 'marker-end': 'url(#arr)' }, eg);
+  });
+  for (var v = 0; v < G.n; v++) {
+    var p = G.pos[v], fill = nodeFill(v);
+    var cls = 'node' + (selected.has(v) ? ' selected' : '') + (hlGroup !== null && cur().assign[v] === hlGroup ? ' hl' : '');
+    var g = el('g', { class: cls, transform: 'translate(' + p.x + ',' + p.y + ')', 'data-v': v }, svg);
+    el('circle', { r: R, fill: fill }, g);
+    var tx = el('text', { fill: textOn(fill) }, g); tx.textContent = v;
+  }
+}
+function chip(v) {
+  var g = cur().assign[v], fill = g < 0 ? '#ffffff' : gColor(g);
+  return '<span class="chip' + (selected.has(v) ? ' selected' : '') + '" data-v="' + v + '" style="background:' + fill + ';color:' + textOn(fill) + '">' + v + '</span>';
+}
+function renderPanel() {
+  var s = cur(), h = '';
+  var un = []; for (var v = 0; v < G.n; v++) if (s.assign[v] < 0) un.push(v);
+  h += '<div class="zone" data-drop="-1"><h3>Unassigned <span class="count">(' + un.length + ')</span><span class="sp"></span>' +
+    (playback ? '' : '<button data-act="selall">Select all</button>') + '</h3><div class="chips">' +
+    (un.length ? un.map(chip).join('') : '<span class="empty">Every vertex is in a group.</span>') + '</div></div>';
+  s.order.forEach(function (g) {
+    var mem = []; for (var v = 0; v < G.n; v++) if (s.assign[v] === g) mem.push(v);
+    h += '<div class="zone group" data-drop="' + g + '" data-g="' + g + '" style="--gc:' + gColor(g) + '"><h3>Group ' + gName(g) + ' <span class="count">{' + mem.join(', ') + '}</span><span class="sp"></span>' +
+      (playback ? '' : '<button data-act="here" data-g="' + g + '" title="Move the selected vertices into this group">Move selected here</button><button data-act="dissolve" data-g="' + g + '" title="Send these vertices back to Unassigned">✕</button>') +
+      '</h3><div class="chips">' + mem.map(chip).join('') + '</div></div>';
+  });
+  if (!playback) h += '<div class="newzone" data-drop="new">＋ New group' + (selected.size ? ' from selected {' + Array.from(selected).sort(num).join(', ') + '}' : ' (select vertices or drop them here)') + '</div>';
+  document.getElementById('panel').innerHTML = h;
+  document.getElementById('undoBtn').disabled = !canUndo();
+  document.getElementById('clearSelBtn').disabled = !selected.size;
+  document.getElementById('showAnsBtn').textContent = showAns ? 'Hide answer' : 'Show answer';
+}
+function renderPlayback() {
+  if (!playback) return;
+  var rng = document.getElementById('pbRange'); rng.max = ops.length; rng.value = view;
+  var times = [0]; ops.forEach(function (o, i) { times.push(times[i] + o.dt); });
+  document.getElementById('pbInfo').textContent = 'Step ' + view + ' of ' + ops.length + ' · elapsed ' + fmtT(times[view]) + ' of ' + fmtT(times[ops.length]);
+  var lis = '<li data-k="0" class="' + (view === 0 ? 'cur' : '') + '"><span class="t">0:00</span><span>Start: all vertices unassigned</span></li>';
+  var undone = [], stack = [];
+  ops.forEach(function (o, i) { if (o.op === 'u') undone[i] = stack.pop(); else stack.push(i); });
+  ops.forEach(function (o, i) {
+    var k = i + 1, what = describe(o, states[i], states[k]);
+    if (o.op === 'u' && undone[i] !== undefined) what += ' <span style="color:var(--muted)">(' + describe(ops[undone[i]], states[undone[i]], states[undone[i] + 1]) + ')</span>';
+    lis += '<li data-k="' + k + '" class="' + (k === view ? 'cur' : k > view ? 'future' : '') + '"><span class="t">' + fmtT(times[k]) + '</span><span>' + what + '</span></li>';
+  });
+  var log = document.getElementById('steplog'); log.innerHTML = lis;
+  var c = log.querySelector('li.cur'); if (c) { var top = c.offsetTop - log.offsetTop; if (top < log.scrollTop || top > log.scrollTop + log.clientHeight - 30) log.scrollTop = top - 60; }
+  document.getElementById('pbPrev').disabled = document.getElementById('pbFirst').disabled = view === 0;
+  document.getElementById('pbNext').disabled = document.getElementById('pbLast').disabled = view === ops.length;
+}
+function describe(o, before, after) {
+  var ids = o.ids ? '{' + o.ids.join(', ') + '}' : '';
+  if (o.op === 'n') return 'New group ' + gName(after.next - 1) + ' from ' + ids;
+  if (o.op === 'm') return o.g < 0 ? 'Unassign ' + ids : 'Move ' + ids + ' into group ' + gName(o.g);
+  if (o.op === 'd') return 'Dissolve group ' + gName(o.g);
+  if (o.op === 'r') return 'Start over';
+  return 'Undo';
+}
+function fmtT(s) { var m = Math.floor(s / 60), r = s % 60; return m + ':' + (r < 10 ? '0' : '') + r; }
+function renderAll() { renderGraph(); renderPanel(); renderPlayback(); }
+
+/* ================= grading ================= */
+function grade(s) {
+  var groups = s.order.map(function (g) { var m = []; for (var v = 0; v < G.n; v++) if (s.assign[v] === g) m.push(v); return { g: g, m: m }; });
+  var key = function (a) { return a.join(','); }, trueKeys = new Set(TRUE.map(key));
+  var correct = groups.filter(function (x) { return trueKeys.has(key(x.m)); }).length;
+  var un = []; for (var v = 0; v < G.n; v++) if (s.assign[v] < 0) un.push(v);
+  var items = [];
+  groups.forEach(function (x) {
+    var nm = 'Group ' + gName(x.g) + ' {' + x.m.join(', ') + '}';
+    if (trueKeys.has(key(x.m))) { items.push(['ok', '✓ ' + nm + ' is an SCC.']); return; }
+    for (var i = 0; i < x.m.length; i++) for (var j = 0; j < x.m.length; j++) {
+      var u = x.m[i], w = x.m[j];
+      if (u !== w && !REACH[u][w]) { items.push(['bad', '✗ ' + nm + ' mixes components: there is no path from <b>' + u + '</b> to <b>' + w + '</b>, so they cannot be in the same SCC.']); return; }
+    }
+    var whole = TRUE.find(function (c) { return c.indexOf(x.m[0]) >= 0; });
+    var missing = whole.filter(function (v) { return x.m.indexOf(v) < 0; });
+    items.push(['bad', '✗ ' + nm + ' is incomplete: <b>' + missing.join(', ') + '</b> ' + (missing.length > 1 ? 'are' : 'is') + ' mutually reachable with these vertices too.']);
+  });
+  if (un.length) items.push(['info', 'Unassigned: {' + un.join(', ') + '}. Every vertex belongs to some SCC (possibly by itself).']);
+  return { correct: correct, total: TRUE.length, perfect: correct === TRUE.length && groups.length === TRUE.length, items: items };
+}
+function showGrade(s) {
+  var r = grade(s), h = '<div class="fb ' + (r.perfect ? 'ok' : 'info') + '"><b>' + (r.perfect ? 'All correct! ' : '') + r.correct + ' of ' + r.total + '</b> SCCs identified exactly.</div>';
+  r.items.forEach(function (it) { h += '<div class="fb ' + it[0] + '">' + it[1] + '</div>'; });
+  if (instructor || (playback && isPracticeSeed(Q.s))) h += '<div class="fb info">Answer key: ' + TRUE.map(function (c) { return '{' + c.join(', ') + '}'; }).join('  ') + '</div>';
+  document.getElementById('feedback').innerHTML = h;
+}
+
+/* ================= interaction: graph ================= */
+function svgPt(ev) { var pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); }
+var gdrag = null;
+svg.addEventListener('pointerdown', function (ev) {
+  var n = ev.target.closest('.node'); if (!n) return;
+  var v = +n.getAttribute('data-v'), p = svgPt(ev);
+  gdrag = { v: v, ox: G.pos[v].x - p.x, oy: G.pos[v].y - p.y, sx: ev.clientX, sy: ev.clientY, moved: false };
+  svg.setPointerCapture(ev.pointerId); ev.preventDefault();
+});
+svg.addEventListener('pointermove', function (ev) {
+  if (!gdrag) return;
+  if (!gdrag.moved && Math.hypot(ev.clientX - gdrag.sx, ev.clientY - gdrag.sy) < 5) return;
+  gdrag.moved = true;
+  var p = svgPt(ev);
+  G.pos[gdrag.v] = { x: Math.max(R, Math.min(600 - R, p.x + gdrag.ox)), y: Math.max(R, Math.min(520 - R, p.y + gdrag.oy)) };
+  renderGraph();
+});
+svg.addEventListener('pointerup', function () {
+  if (!gdrag) return;
+  if (!gdrag.moved && !playback) toggleSel(gdrag.v);
+  gdrag = null;
+});
+function toggleSel(v) { if (selected.has(v)) selected.delete(v); else selected.add(v); renderGraph(); renderPanel(); }
+
+/* ================= interaction: panel (click + pointer drag) ================= */
+var panel = document.getElementById('panel'), ghost = document.getElementById('ghost'), cdrag = null;
+panel.addEventListener('click', function (ev) {
+  if (playback) return;
+  var b = ev.target.closest('button[data-act]');
+  if (b) {
+    var act = b.getAttribute('data-act'), g = +b.getAttribute('data-g');
+    if (act === 'selall') { for (var v = 0; v < G.n; v++) if (cur().assign[v] < 0) selected.add(v); renderGraph(); renderPanel(); }
+    else if (act === 'here') { var ids = movable(Array.from(selected), g); if (ids.length) { selected.clear(); record({ op: 'm', g: g, ids: ids }); } }
+    else if (act === 'dissolve') record({ op: 'd', g: g });
+    return;
+  }
+  if (ev.target.closest('.newzone') && selected.size) { var ids2 = Array.from(selected).sort(num); selected.clear(); record({ op: 'n', ids: ids2 }); }
+});
+panel.addEventListener('pointerover', function (ev) {
+  var z = ev.target.closest('.zone.group'); var g = z ? +z.getAttribute('data-g') : null;
+  if (g !== hlGroup) { hlGroup = g; renderGraph(); }
+});
+panel.addEventListener('pointerleave', function () { if (hlGroup !== null) { hlGroup = null; renderGraph(); } });
+panel.addEventListener('pointerdown', function (ev) {
+  if (playback) return;
+  var c = ev.target.closest('.chip'); if (!c) return;
+  cdrag = { v: +c.getAttribute('data-v'), sx: ev.clientX, sy: ev.clientY, moved: false, id: ev.pointerId };
+  ev.preventDefault();
+});
+document.addEventListener('pointermove', function (ev) {
+  if (!cdrag) return;
+  if (!cdrag.moved) {
+    if (Math.hypot(ev.clientX - cdrag.sx, ev.clientY - cdrag.sy) < 5) return;
+    cdrag.moved = true;
+    cdrag.ids = selected.has(cdrag.v) ? Array.from(selected).sort(num) : [cdrag.v];
+    ghost.innerHTML = cdrag.ids.map(chip).join('');
+    cdrag.ids.forEach(function (v) { var e = panel.querySelector('.chip[data-v="' + v + '"]'); if (e) e.classList.add('dragging'); });
+  }
+  ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px'; ghost.style.display = 'flex';
+  panel.querySelectorAll('.dropok').forEach(function (e) { e.classList.remove('dropok'); });
+  var z = dropTarget(ev); if (z) z.classList.add('dropok');
+});
+document.addEventListener('pointerup', function (ev) {
+  if (!cdrag) return;
+  var d = cdrag; cdrag = null; ghost.style.display = 'none'; ghost.innerHTML = '';
+  if (!d.moved) { toggleSel(d.v); return; }
+  var z = dropTarget(ev), dropped = false;
+  if (z) {
+    var t = z.getAttribute('data-drop');
+    if (t === 'new') { d.ids.forEach(function (v) { selected.delete(v); }); record({ op: 'n', ids: d.ids }); dropped = true; }
+    else { var ids = movable(d.ids, +t); if (ids.length) { d.ids.forEach(function (v) { selected.delete(v); }); record({ op: 'm', g: +t, ids: ids }); dropped = true; } }
+  }
+  if (!dropped) renderPanel();
+});
+document.addEventListener('pointercancel', function () { if (cdrag) { cdrag = null; ghost.style.display = 'none'; renderPanel(); } });
+function dropTarget(ev) { var e = document.elementFromPoint(ev.clientX, ev.clientY); return e && e.closest('#panel [data-drop]'); }
+
+/* ================= buttons ================= */
+function $(id) { return document.getElementById(id); }
+$('undoBtn').onclick = function () { if (canUndo()) record({ op: 'u' }); };
+$('clearSelBtn').onclick = function () { selected.clear(); renderAll(); };
+$('resetBtn').onclick = function () { if (cur().order.length && confirm('Send every vertex back to Unassigned?')) { selected.clear(); record({ op: 'r' }); } };
+$('checkBtn').onclick = function () { showGrade(cur()); };
+$('showAnsBtn').onclick = function () { showAns = !showAns; renderAll(); };
+$('newGraphBtn').onclick = function () { location.hash = '#s=' + practiceSeed() + '&n=' + $('sizeSel').value; };
+$('sizeSel').onchange = function () { location.hash = '#s=' + practiceSeed() + '&n=' + this.value; };
+document.addEventListener('keydown', function (ev) {
+  if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA') return;
+  if (ev.key === 'Escape' && selected.size) { selected.clear(); renderAll(); }
+  if ((ev.metaKey || ev.ctrlKey) && ev.key === 'z' && !playback) { ev.preventDefault(); $('undoBtn').click(); }
+  if (playback && ev.key === 'ArrowRight') step(1);
+  if (playback && ev.key === 'ArrowLeft') step(-1);
+});
+
+/* submit */
+$('submitBtn').onclick = function () {
+  if ((Q.lock || Q.per) && !Q.name) { askName(); return; }
+  var un = cur().assign.filter(function (g) { return g < 0; }).length;
+  $('submitWarn').textContent = un ? un + ' vertex' + (un > 1 ? 'es are' : ' is') + ' still unassigned. You can submit anyway, or close this and finish.' : '';
+  var url = location.href.split('#')[0] + buildHash({ p: '1', at: Date.now().toString(36) });
+  $('submitLink').value = url; $('copyMsg').textContent = '';
+  $('submitDlg').showModal(); $('submitLink').select();
+};
+$('copyBtn').onclick = async function () {
+  var t = $('submitLink').value;
+  try { await navigator.clipboard.writeText(t); $('copyMsg').textContent = 'Copied. Paste it into Canvas.'; }
+  catch (e) { $('submitLink').select(); document.execCommand('copy'); $('copyMsg').textContent = 'Copied (or press ⌘C / Ctrl+C now).'; }
+};
+$('openLinkBtn').onclick = function () { window.open($('submitLink').value, '_blank'); };
+$('submitClose').onclick = function () { $('submitDlg').close(); };
+
+/* name */
+function askName() {
+  $('nameWhy').textContent = Q.per ? 'Enter your full name as it appears in Canvas. Your graph is generated from it, and it is recorded in your submission link.' : 'Enter your name as it appears in Canvas. It is recorded in your submission link.';
+  $('nameInput').value = Q.name || ''; $('nameInput').disabled = !!(Q.per && ops.length);
+  $('nameDlg').showModal(); $('nameInput').focus();
+}
+$('nameOk').onclick = function () {
+  var v = $('nameInput').value.trim().replace(/\s+/g, ' ');
+  if (!v) { $('nameInput').focus(); return; }
+  $('nameDlg').close();
+  if (v === Q.name) return;
+  Q.name = v;
+  if (Q.per && !ops.length) { history.replaceState(null, '', buildHash()); load(); }
+  else { history.replaceState(null, '', buildHash()); setupChrome(); }
+};
+$('nameInput').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') $('nameOk').click(); });
+$('nameDlg').addEventListener('cancel', function (ev) { if (!Q.name) ev.preventDefault(); });
+
+/* playback controls */
+function step(d) { stopPlay(); view = Math.max(0, Math.min(ops.length, view + d)); renderAll(); }
+function stopPlay() { if (playTimer) { clearInterval(playTimer); playTimer = null; } $('pbPlay').textContent = '▶ Play'; }
+$('pbFirst').onclick = function () { stopPlay(); view = 0; renderAll(); };
+$('pbLast').onclick = function () { stopPlay(); view = ops.length; renderAll(); };
+$('pbPrev').onclick = function () { step(-1); };
+$('pbNext').onclick = function () { step(1); };
+$('pbRange').oninput = function () { stopPlay(); view = +this.value; renderAll(); };
+$('steplog').onclick = function (ev) { var li = ev.target.closest('li'); if (li) { stopPlay(); view = +li.getAttribute('data-k'); renderAll(); } };
+$('pbPlay').onclick = function () {
+  if (playTimer) { stopPlay(); return; }
+  if (view >= ops.length) view = 0;
+  this.textContent = '⏸ Pause'; renderAll();
+  playTimer = setInterval(function () { if (view >= ops.length) { stopPlay(); return; } view++; renderAll(); }, 700);
+};
+$('pbGrade').onclick = function () { showGrade(cur()); };
+$('pbContinue').onclick = function () {
+  Q.a = encodeOps(ops.slice(0, view)); delete Q.p; delete Q.at;
+  location.hash = buildHash();
+};
+
+/* instructor */
+$('keyLink').onclick = async function (ev) {
+  ev.preventDefault();
+  if (instructor) { if (confirm('Leave instructor view on this browser?')) { localStorage.removeItem('scc_key'); instructor = false; setupChrome(); } return; }
+  var k = prompt('Instructor key:'); if (!k) return;
+  if (await tryKey(k)) { setupChrome(); } else alert('That key did not match.');
+};
+
+window.addEventListener('hashchange', function () { if (location.hash !== buildHash()) load(); });
+(async function () { await tryKey(localStorage.getItem('scc_key')); load(); })();
+})();
+</script>
+</body>
+</html>
