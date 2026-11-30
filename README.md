@@ -28,6 +28,12 @@ re-seal them). It keeps honest people honest; the key is in the page, so
 someone who reads the code can forge it. Playback also notes links without
 `lock=1` (practice-mode links).
 
+**Saved work (exam links).** Inside a Canvas iframe a reload or moving
+between quiz questions reloads the original link, so exam work is also kept
+in the browser's localStorage (`scc_work|seed|n|lock|per`) and restored when
+the bare exam link opens again, with a "Not you? Start fresh" button for
+shared lab computers.
+
 Check / Show answer), `per=1` per-student graph,
 `name`, `a` action log, `z` seal, `p=1` playback, `at` submit time (ms, base 36).
 

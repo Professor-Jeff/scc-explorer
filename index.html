@@ -345,8 +345,8 @@ function decodeOps(str, n) {
    per=1   each student's graph is seeded by seed + their name
    p=1     playback (a submitted answer)                                     */
 var Q = {};
-function readHash() {
-  var h = location.hash.replace(/^#/, ''), out = {};
+function readHash(src) {
+  var h = (src === undefined ? location.hash : src).replace(/^#/, ''), out = {};
   h.split('&').forEach(function (kv) { if (!kv) return; var i = kv.indexOf('='); var k = i < 0 ? kv : kv.slice(0, i); var v = i < 0 ? '' : kv.slice(i + 1); try { out[k] = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) { out[k] = v; } });
   return out;
 }
@@ -369,6 +369,14 @@ function seal(q) {
   return a.toString(36).padStart(7, '0') + b.toString(36).padStart(7, '0');
 }
 function sealOk(q) { return !q.a && !q.p ? true : q.z === seal(q); }
+/* Exam work is also saved in this browser (localStorage), because inside a
+   Canvas iframe a reload or moving between quiz questions reloads the
+   original link and would lose the answer.                                 */
+function workKey(q) { return 'scc_work|' + q.s + '|' + q.n + '|' + (q.lock || '') + '|' + (q.per || ''); }
+function saveHash() {
+  var h = buildHash(); history.replaceState(null, '', h);
+  if (!playback && (Q.lock || Q.per)) { try { localStorage.setItem(workKey(Q), h); } catch (e) {} }
+}
 function practiceSeed() { var c = 'abcdefghjkmnpqrstuvwxyz23456789', s = ''; for (var i = 0; i < 6; i++) s += c[Math.floor(Math.random() * c.length)]; return s; }
 function isPracticeSeed(s) { return /^[a-z0-9]{6}$/.test(s || '') && !Q.lock && !Q.per; }
 
@@ -393,6 +401,12 @@ function graphSeed() { return Q.per ? Q.s + '/' + (Q.name || '').trim().toLowerC
 function load() {
   Q = readHash();
   playback = Q.p === '1';
+  restored = false;
+  if (!playback && (Q.lock || Q.per) && !Q.a && !Q.name) {
+    var saved = null; try { saved = localStorage.getItem(workKey(Object.assign({}, Q, { n: String(Math.max(3, Math.min(16, parseInt(Q.n, 10) || 8))) }))); } catch (e) {}
+    var R2 = saved ? readHash(saved) : null;
+    if (R2 && R2.name && sealOk(R2)) { Q = R2; restored = true; }
+  }
   if (!Q.s) { Q.s = practiceSeed(); Q.n = Q.n || '8'; }
   var n = Math.max(3, Math.min(16, parseInt(Q.n, 10) || 8)); Q.n = String(n);
   G = generate(graphSeed(), n);
@@ -405,14 +419,21 @@ function load() {
   view = states.length - 1;
   selected.clear(); showAns = false; lastT = Date.now(); stopPlay();
   document.body.classList.toggle('pb', playback);
-  if (!playback) history.replaceState(null, '', buildHash());
+  if (!playback) saveHash();
   setupChrome();
   renderAll();
   document.getElementById('feedback').innerHTML = '';
+  if (restored) document.getElementById('feedback').innerHTML = '<div class="fb info">Restored the saved work for <b>' + esc(Q.name) + '</b> on this computer. Not you? <button id="freshBtn">Start fresh</button></div>';
   if (sealDropped) document.getElementById('feedback').innerHTML = '<div class="fb bad">The answers in this link were edited by hand, so they were not loaded. Start from an empty answer.</div>';
   if (!playback && (Q.lock || Q.per) && !Q.name) askName();
 }
-var sealBad = false, sealDropped = false;
+var sealBad = false, sealDropped = false, restored = false;
+document.addEventListener('click', function (ev) {
+  if (ev.target.id !== 'freshBtn') return;
+  try { localStorage.removeItem(workKey(Q)); } catch (e) {}
+  var base = {}; ['s', 'n', 'lock', 'per'].forEach(function (k) { if (Q[k]) base[k] = Q[k]; });
+  Q = base; history.replaceState(null, '', buildHash()); load();
+});
 
 function setupChrome() {
   var exam = !!(Q.lock || Q.per);
@@ -451,7 +472,7 @@ function record(op) {
   if (op.op === 'u') states = replay(G.n, ops);
   view = states.length - 1;
   Q.a = encodeOps(ops);
-  history.replaceState(null, '', buildHash());
+  saveHash();
   document.getElementById('feedback').innerHTML = '';
   renderAll();
 }
@@ -690,8 +711,8 @@ $('nameOk').onclick = function () {
   $('nameDlg').close();
   if (v === Q.name) return;
   Q.name = v;
-  if (Q.per && !ops.length) { history.replaceState(null, '', buildHash()); load(); }
-  else { history.replaceState(null, '', buildHash()); setupChrome(); }
+  if (Q.per && !ops.length) { saveHash(); load(); }
+  else { saveHash(); setupChrome(); }
 };
 $('nameInput').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') $('nameOk').click(); });
 $('nameDlg').addEventListener('cancel', function (ev) { if (!Q.name) ev.preventDefault(); });
