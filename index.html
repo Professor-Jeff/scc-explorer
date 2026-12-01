@@ -78,6 +78,13 @@
   dialog textarea { width: 100%; font: .85rem ui-monospace, Menlo, monospace; padding: .4rem; border: 1px solid #b6bec8; border-radius: 6px; resize: vertical; }
   dialog .row { display: flex; gap: .5rem; justify-content: flex-end; margin-top: .6rem; flex-wrap: wrap; }
   .warn { color: var(--bad); font-weight: 600; }
+  #submitBox { margin-top: .75rem; border-top: 1px solid var(--line); padding-top: .65rem; }
+  #submitBox h3 { margin: 0 0 .45rem; font-size: 1rem; }
+  #submitBox label { display: block; font-size: .9rem; margin-bottom: .2rem; }
+  #submitBox input[type=text] { width: 100%; }
+  #submitBox textarea { width: 100%; font: .85rem ui-monospace, Menlo, monospace; padding: .4rem; border: 1px solid #b6bec8; border-radius: 6px; resize: vertical; }
+  #submitBox .row { display: flex; gap: .5rem; margin-top: .4rem; flex-wrap: wrap; }
+  #nameInput.need { border-color: var(--bad); outline: 2px solid #f5c2bd; }
   footer { text-align: center; color: var(--muted); font-size: .8rem; padding-bottom: 1rem; }
   footer a { color: var(--muted); }
 </style>
@@ -134,210 +141,36 @@
       </div>
       <div id="panel"></div>
       <div id="feedback"></div>
+      <div id="submitBox" hidden>
+        <h3>Submit your answer</h3>
+        <label for="nameInput">Your name, as it appears in Canvas</label>
+        <input type="text" id="nameInput" autocomplete="name">
+        <p class="meta">🔒 Your name stays in this browser. This page never sends it to or stores it on any server; it appears only in the submission link, which you choose to paste into Canvas.</p>
+        <p id="submitWarn" class="warn"></p>
+        <button id="makeLinkBtn" class="primary">Create my submission link</button>
+        <div id="linkArea" hidden>
+          <p>Copy this link and paste it into your Canvas answer. It records your graph, your groups, and every step you took, so your instructor can play it back.</p>
+          <textarea id="submitLink" rows="4" readonly></textarea>
+          <div class="row"><button id="copyBtn" class="primary">Copy link</button><button id="openLinkBtn">Open playback</button></div>
+          <p class="meta" id="copyMsg"></p>
+        </div>
+      </div>
     </div>
   </section>
 </main>
 <footer>COMP 220 · <a href="#" id="keyLink">instructor</a></footer>
 <div id="ghost"></div>
 
-<dialog id="nameDlg">
-  <h2>Your name</h2>
-  <p id="nameWhy">Enter your name as it appears in Canvas. It is recorded in your submission link.</p>
-  <input type="text" id="nameInput" style="width:100%" autocomplete="name">
-  <p class="meta">🔒 Your name stays in this browser. This page never sends it to or stores it on any server; it appears only in the submission link, which you choose to paste into Canvas.</p>
-  <div class="row"><button id="nameOk" class="primary">Start</button></div>
-</dialog>
 
-<dialog id="submitDlg">
-  <h2>Submit your answer</h2>
-  <p id="submitWarn" class="warn"></p>
-  <p>Copy this link and paste it into your Canvas answer. It records your graph, your groups, and every step you took, so your instructor can play it back.</p>
-  <textarea id="submitLink" rows="5" readonly></textarea>
-  <p class="meta" id="copyMsg"></p>
-  <div class="row">
-    <button id="openLinkBtn">Open playback</button>
-    <button id="copyBtn" class="primary">Copy link</button>
-    <button id="submitClose">Close</button>
-  </div>
-</dialog>
-
+<script src="scc-core.js"></script>
 <script>
 (function () {
 'use strict';
 
-/* ================= seeded randomness ================= */
-function hashStr(str) {               // cyrb53 -> 32-bit seed
-  var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-  for (var i = 0; i < str.length; i++) {
-    var ch = str.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return (h2 ^ h1) >>> 0;
-}
-function mulberry32(a) {
-  return function () {
-    a |= 0; a = a + 0x6D2B79F5 | 0;
-    var t = Math.imul(a ^ a >>> 15, 1 | a);
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  };
-}
-function shuffle(arr, rnd) {
-  for (var i = arr.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)); var t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
-  return arr;
-}
-
-/* ================= graph generation =================
-   Plant components in a topological order: each multi-vertex component gets a
-   cycle through its members plus a few extra internal edges; edges between
-   components only go forward in the order, so the planted sets are exactly
-   the SCCs. Labels are shuffled so components are not numbered together.   */
-function generate(seedStr, n) {
-  var rnd = mulberry32(hashStr('scc|' + seedStr + '|' + n));
-  var sizes = [], left = n;
-  while (left > 0) {
-    var r = rnd(), s = r < .2 ? 1 : r < .42 ? 2 : r < .72 ? 3 : r < .9 ? 4 : 5;
-    s = Math.min(s, left);
-    if (s === 1 && sizes.filter(function (x) { return x === 1; }).length >= Math.max(1, Math.floor(n / 4))) s = Math.min(2, left);
-    sizes.push(s); left -= s;
-  }
-  if (sizes.every(function (x) { return x === 1; }) && n >= 3) sizes = [3].concat(sizes.slice(3));
-  var labels = shuffle(Array.from({ length: n }, function (_, i) { return i; }), rnd);
-  var comps = [], k = 0;
-  sizes.forEach(function (sz) { comps.push(labels.slice(k, k + sz)); k += sz; });
-  shuffle(comps, rnd);                                  // topological order of components
-
-  var edges = new Set();
-  function add(u, v) { if (u !== v) edges.add(u + '>' + v); }
-  comps.forEach(function (c) {
-    if (c.length < 2) return;
-    var cyc = shuffle(c.slice(), rnd);
-    for (var i = 0; i < cyc.length; i++) add(cyc[i], cyc[(i + 1) % cyc.length]);
-    if (c.length >= 3) c.forEach(function (u) { c.forEach(function (v) { if (u !== v && rnd() < .18) add(u, v); }); });
-  });
-  function pick(c) { return c[Math.floor(rnd() * c.length)]; }
-  for (var j = 1; j < comps.length; j++) {               // keep it weakly connected
-    var i0 = Math.floor(rnd() * j);
-    if (rnd() < .5) add(pick(comps[i0]), pick(comps[j]));
-    else { add(pick(comps[Math.max(0, j - 1)]), pick(comps[j])); }
-  }
-  var extra = Math.round(n * .45);                       // forward "decoy" edges
-  for (var e = 0; e < extra * 3 && extra > 0; e++) {
-    var a = Math.floor(rnd() * comps.length), b = Math.floor(rnd() * comps.length);
-    if (a === b) continue;
-    if (a > b) { var t = a; a = b; b = t; }
-    var before = edges.size; add(pick(comps[a]), pick(comps[b]));
-    if (edges.size > before) extra--;
-  }
-  var list = Array.from(edges).map(function (s) { var p = s.split('>'); return [+p[0], +p[1]]; });
-  list.sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; });
-  return { n: n, edges: list, pos: layout(n, list, rnd) };
-}
-
-function layout(n, edges, rnd) {
-  var W = 600, H = 520, P = [];
-  for (var i = 0; i < n; i++) { var a = 2 * Math.PI * i / n + rnd() * .3; P.push({ x: W / 2 + 180 * Math.cos(a), y: H / 2 + 170 * Math.sin(a) }); }
-  shuffle(P, rnd);
-  var kk = Math.sqrt(W * H / n) * .62, temp = 60;
-  for (var it = 0; it < 400; it++) {
-    var D = P.map(function () { return { x: 0, y: 0 }; });
-    for (var u = 0; u < n; u++) for (var v = u + 1; v < n; v++) {
-      var dx = P[u].x - P[v].x, dy = P[u].y - P[v].y, d = Math.max(1, Math.hypot(dx, dy)), f = kk * kk / d;
-      D[u].x += dx / d * f; D[u].y += dy / d * f; D[v].x -= dx / d * f; D[v].y -= dy / d * f;
-    }
-    edges.forEach(function (e) {
-      var u = e[0], v = e[1], dx = P[u].x - P[v].x, dy = P[u].y - P[v].y, d = Math.max(1, Math.hypot(dx, dy)), f = d * d / kk;
-      D[u].x -= dx / d * f; D[u].y -= dy / d * f; D[v].x += dx / d * f; D[v].y += dy / d * f;
-    });
-    for (var w = 0; w < n; w++) {
-      D[w].x += (W / 2 - P[w].x) * .02 * kk / 10; D[w].y += (H / 2 - P[w].y) * .02 * kk / 10;
-      var dl = Math.max(1e-6, Math.hypot(D[w].x, D[w].y)), m = Math.min(dl, temp);
-      P[w].x += D[w].x / dl * m; P[w].y += D[w].y / dl * m;
-    }
-    temp = Math.max(1.5, temp * .985);
-  }
-  var xs = P.map(function (p) { return p.x; }), ys = P.map(function (p) { return p.y; });
-  var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
-  // fill the box; allow up to 1.6x stretch in one axis so tall/flat layouts use the space
-  var M = 40, sx = (W - 2 * M) / Math.max(1, x1 - x0), sy = (H - 2 * M) / Math.max(1, y1 - y0);
-  sx = Math.min(sx, sy * 1.6); sy = Math.min(sy, sx * 1.6);
-  return P.map(function (p) { return { x: M + (p.x - x0) * sx + ((W - 2 * M) - (x1 - x0) * sx) / 2, y: M + (p.y - y0) * sy + ((H - 2 * M) - (y1 - y0) * sy) / 2 }; });
-}
-
-/* ================= SCCs (Tarjan) + reachability ================= */
-function sccs(G) {
-  var adj = adjOf(G), idx = 0, st = [], on = [], ix = [], low = [], out = [];
-  for (var i = 0; i < G.n; i++) ix[i] = -1;
-  function dfs(u) {
-    ix[u] = low[u] = idx++; st.push(u); on[u] = true;
-    adj[u].forEach(function (v) {
-      if (ix[v] < 0) { dfs(v); low[u] = Math.min(low[u], low[v]); }
-      else if (on[v]) low[u] = Math.min(low[u], ix[v]);
-    });
-    if (low[u] === ix[u]) { var c = [], w; do { w = st.pop(); on[w] = false; c.push(w); } while (w !== u); out.push(c.sort(num)); }
-  }
-  for (var s = 0; s < G.n; s++) if (ix[s] < 0) dfs(s);
-  return out.sort(function (a, b) { return a[0] - b[0]; });
-}
-function adjOf(G) { var adj = Array.from({ length: G.n }, function () { return []; }); G.edges.forEach(function (e) { adj[e[0]].push(e[1]); }); return adj; }
-function reach(G) {
-  var adj = adjOf(G);
-  return adj.map(function (_, s) {
-    var seen = new Array(G.n).fill(false), q = [s]; seen[s] = true;
-    while (q.length) { var u = q.shift(); adj[u].forEach(function (v) { if (!seen[v]) { seen[v] = true; q.push(v); } }); }
-    return seen;
-  });
-}
+var hashStr = SCC.hashStr, generate = SCC.generate, sccs = SCC.sccs, reach = SCC.reach, applyOp = SCC.applyOp,
+    replay = SCC.replay, encodeOps = SCC.encodeOps, decodeOps = SCC.decodeOps, SEALED = SCC.SEALED, seal = SCC.seal,
+    sealOk = SCC.sealOk, KEY_HASH = SCC.KEY_HASH, sha256 = SCC.sha256;
 function num(a, b) { return a - b; }
-
-/* ================= answer state as an action log =================
-   ops:  n ids        new group from ids
-         m g ids      move ids to group g (g = -1: unassigned)
-         d g          dissolve group g
-         r            start over
-         u            undo previous op
-   Encoded as <seconds since previous><op><payload>, joined by "_":
-     4n3.5.7   12m0:2   3mx:5   7d1   2r   1u                                  */
-function emptyState(n) { return { assign: new Array(n).fill(-1), order: [], next: 0 }; }
-function cloneState(s) { return { assign: s.assign.slice(), order: s.order.slice(), next: s.next }; }
-function applyOp(s, op) {
-  var t = cloneState(s);
-  if (op.op === 'n') { var g = t.next++; t.order.push(g); op.ids.forEach(function (v) { t.assign[v] = g; }); }
-  else if (op.op === 'm') { op.ids.forEach(function (v) { t.assign[v] = op.g; }); if (op.g >= 0 && t.order.indexOf(op.g) < 0) t.order.push(op.g); }
-  else if (op.op === 'd') { t.assign = t.assign.map(function (x) { return x === op.g ? -1 : x; }); }
-  else if (op.op === 'r') { t.assign.fill(-1); }
-  t.order = t.order.filter(function (g) { return t.assign.indexOf(g) >= 0; });   // empty groups vanish
-  return t;
-}
-function replay(n, ops) {             // states[k] = after first k ops
-  var states = [emptyState(n)], stack = [];
-  ops.forEach(function (op) {
-    var cur = states[states.length - 1];
-    if (op.op === 'u') { states.push(stack.length ? stack.pop() : cur); }
-    else { stack.push(cur); states.push(applyOp(cur, op)); }
-  });
-  return states;
-}
-function encodeOps(ops) {
-  return ops.map(function (o) {
-    var p = o.op === 'n' ? o.ids.join('.') : o.op === 'm' ? (o.g < 0 ? 'x' : o.g) + ':' + o.ids.join('.') : o.op === 'd' ? String(o.g) : '';
-    return o.dt + o.op + p;
-  }).join('_');
-}
-function decodeOps(str, n) {
-  if (!str) return [];
-  var ids = function (s) { return s.split('.').filter(Boolean).map(Number).filter(function (v) { return v >= 0 && v < n; }); };
-  return str.split('_').map(function (tok) {
-    var m = /^(\d+)([nmdru])(.*)$/.exec(tok); if (!m) return null;
-    var o = { dt: +m[1], op: m[2] };
-    if (o.op === 'n') o.ids = ids(m[3]);
-    else if (o.op === 'm') { var q = m[3].split(':'); o.g = q[0] === 'x' ? -1 : +q[0]; o.ids = ids(q[1] || ''); }
-    else if (o.op === 'd') o.g = +m[3];
-    return o;
-  }).filter(Boolean);
-}
 
 /* ================= URL hash =================
    #s=<seed>&n=<vertices>[&lock=1][&per=1][&name=..][&a=<ops>][&p=1][&at=<ms base36>]
@@ -345,30 +178,15 @@ function decodeOps(str, n) {
    per=1   each student's graph is seeded by seed + their name
    p=1     playback (a submitted answer)                                     */
 var Q = {};
-function readHash(src) {
-  var h = (src === undefined ? location.hash : src).replace(/^#/, ''), out = {};
-  h.split('&').forEach(function (kv) { if (!kv) return; var i = kv.indexOf('='); var k = i < 0 ? kv : kv.slice(0, i); var v = i < 0 ? '' : kv.slice(i + 1); try { out[k] = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) { out[k] = v; } });
-  return out;
-}
+function readHash(src) { return SCC.readHash(src === undefined ? location.hash : src); }
 function enc(v) { return encodeURIComponent(v).replace(/%3A/g, ':').replace(/%2F/gi, '/'); }
 function buildHash(extra) {
   var q = Object.assign({}, Q, extra || {}), parts = [];
-  SEALED.forEach(function (k) { if (q[k] !== undefined && q[k] !== '' && q[k] !== null) parts.push(k + '=' + enc(q[k])); });
+  ['s', 'n', 'lock', 'per', 'r', 'name', 'p', 'at', 'a'].forEach(function (k) { if (q[k] !== undefined && q[k] !== '' && q[k] !== null) parts.push(k + '=' + enc(q[k])); });
   if (q.a || q.p) parts.push('z=' + seal(q));
   return '#' + parts.join('&');
 }
-/* Seal: a keyed checksum over every field of the link (graph, name, each step
-   and its timing, submit time). Hand-edited links fail it. It only keeps
-   honest people honest: the key is in this file, so it can be forged by
-   someone who reads the code.                                              */
-var SEALED = ['s', 'n', 'lock', 'per', 'name', 'p', 'at', 'a'];
-var _k = [108,105,105,60,105,106,105,111,63,57,59,105,57,106,106,60,109,56,104,98,109,60,62,60].map(function (c) { return String.fromCharCode(c ^ 0x5a); }).join('');
-function seal(q) {
-  var str = SEALED.map(function (k) { return k + '=' + (q[k] === undefined || q[k] === null ? '' : String(q[k])); }).join('&');
-  var a = hashStr(_k + '|' + str), b = hashStr(str + '|' + _k + '|' + a);
-  return a.toString(36).padStart(7, '0') + b.toString(36).padStart(7, '0');
-}
-function sealOk(q) { return !q.a && !q.p ? true : q.z === seal(q); }
+/* The seal (z) is computed in scc-core.js. */
 /* Exam work is also saved in this browser (localStorage), because inside a
    Canvas iframe a reload or moving between quiz questions reloads the
    original link and would lose the answer.                                 */
@@ -381,12 +199,7 @@ function practiceSeed() { var c = 'abcdefghjkmnpqrstuvwxyz23456789', s = ''; for
 function isPracticeSeed(s) { return /^[a-z0-9]{6}$/.test(s || '') && !Q.lock && !Q.per; }
 
 /* ================= instructor key (hash only; key itself not in source) ================= */
-var KEY_HASH = '2452ae6f6e5af04e4fbda87f2b2dad6d2d00b047eb0a7ca1337ee8281df67d86';
 var instructor = false;
-async function sha256(s) {
-  var b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
-  return Array.from(new Uint8Array(b)).map(function (x) { return x.toString(16).padStart(2, '0'); }).join('');
-}
 async function tryKey(k) { try { if (k && await sha256(k.trim()) === KEY_HASH) { localStorage.setItem('scc_key', k.trim()); instructor = true; return true; } } catch (e) {} return false; }
 
 /* ================= app state ================= */
@@ -396,17 +209,18 @@ function gColor(g) { return PALETTE[g % PALETTE.length]; }
 function gName(g) { var s = '', x = g; do { s = String.fromCharCode(65 + x % 26) + s; x = Math.floor(x / 26) - 1; } while (x >= 0); return s; }
 function textOn(hex) { var r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16); return (r * .299 + g * .587 + b * .114) > 150 ? '#111' : '#fff'; }
 function cur() { return states[view]; }
-function graphSeed() { return Q.per ? Q.s + '/' + (Q.name || '').trim().toLowerCase().replace(/\s+/g, ' ') : Q.s; }
+function graphSeed() { return SCC.graphSeedOf(Q); }
 
 function load() {
   Q = readHash();
   playback = Q.p === '1';
   restored = false;
-  if (!playback && (Q.lock || Q.per) && !Q.a && !Q.name) {
+  if (!playback && (Q.lock || Q.per) && !Q.a && !Q.name && !Q.r) {
     var saved = null; try { saved = localStorage.getItem(workKey(Object.assign({}, Q, { n: String(Math.max(3, Math.min(16, parseInt(Q.n, 10) || 8))) }))); } catch (e) {}
     var R2 = saved ? readHash(saved) : null;
-    if (R2 && R2.name && sealOk(R2)) { Q = R2; restored = true; }
+    if (R2 && (R2.r || R2.name) && sealOk(R2)) { Q = R2; restored = !!R2.name; }
   }
+  if (!playback && Q.per && !Q.r && !Q.name) Q.r = practiceSeed();   // this student's own graph
   if (!Q.s) { Q.s = practiceSeed(); Q.n = Q.n || '8'; }
   var n = Math.max(3, Math.min(16, parseInt(Q.n, 10) || 8)); Q.n = String(n);
   G = generate(graphSeed(), n);
@@ -425,7 +239,6 @@ function load() {
   document.getElementById('feedback').innerHTML = '';
   if (restored) document.getElementById('feedback').innerHTML = '<div class="fb info">Restored the saved work for <b>' + esc(Q.name) + '</b> on this computer. Not you? <button id="freshBtn">Start fresh</button></div>';
   if (sealDropped) document.getElementById('feedback').innerHTML = '<div class="fb bad">The answers in this link were edited by hand, so they were not loaded. Start from an empty answer.</div>';
-  if (!playback && (Q.lock || Q.per) && !Q.name) askName();
 }
 var sealBad = false, sealDropped = false, restored = false;
 document.addEventListener('click', function (ev) {
@@ -444,7 +257,9 @@ function setupChrome() {
   document.getElementById('showAnsBtn').style.display = isPracticeSeed(Q.s) || instructor ? '' : 'none';
   var sel = document.getElementById('sizeSel'); sel.innerHTML = '';
   for (var k = 5; k <= 12; k++) { var o = document.createElement('option'); o.value = k; o.textContent = k; if (String(k) === Q.n) o.selected = true; sel.appendChild(o); }
-  svg.style.visibility = Q.per && !Q.name ? 'hidden' : '';   // per-student graph depends on the name
+  if (document.activeElement !== $('nameInput')) $('nameInput').value = Q.name || '';
+  $('nameInput').disabled = !!(Q.per && !Q.r && ops.length);   // older name-seeded links: name fixes the graph
+  if (!playback && (Q.lock || Q.per)) $('nameInput').placeholder = 'Required';
   var meta = [];
   if (Q.name) meta.push('Student: <b>' + esc(Q.name) + '</b>');
   meta.push('Graph <code>' + esc(Q.s) + '</code>, ' + G.n + ' vertices, ' + G.edges.length + ' edges');
@@ -475,6 +290,7 @@ function record(op) {
   view = states.length - 1;
   Q.a = encodeOps(ops);
   saveHash();
+  $('linkArea').hidden = true; if (!$('submitBox').hidden) unassignedWarn();
   document.getElementById('feedback').innerHTML = '';
   renderAll();
 }
@@ -564,24 +380,15 @@ function renderAll() { renderGraph(); renderPanel(); renderPlayback(); }
 
 /* ================= grading ================= */
 function grade(s) {
-  var groups = s.order.map(function (g) { var m = []; for (var v = 0; v < G.n; v++) if (s.assign[v] === g) m.push(v); return { g: g, m: m }; });
-  var key = function (a) { return a.join(','); }, trueKeys = new Set(TRUE.map(key));
-  var correct = groups.filter(function (x) { return trueKeys.has(key(x.m)); }).length;
-  var un = []; for (var v = 0; v < G.n; v++) if (s.assign[v] < 0) un.push(v);
-  var items = [];
-  groups.forEach(function (x) {
+  var r = SCC.gradeState(G, TRUE, REACH, s), items = [];
+  r.groups.forEach(function (x) {
     var nm = 'Group ' + gName(x.g) + ' {' + x.m.join(', ') + '}';
-    if (trueKeys.has(key(x.m))) { items.push(['ok', '✓ ' + nm + ' is an SCC.']); return; }
-    for (var i = 0; i < x.m.length; i++) for (var j = 0; j < x.m.length; j++) {
-      var u = x.m[i], w = x.m[j];
-      if (u !== w && !REACH[u][w]) { items.push(['bad', '✗ ' + nm + ' mixes components: there is no path from <b>' + u + '</b> to <b>' + w + '</b>, so they cannot be in the same SCC.']); return; }
-    }
-    var whole = TRUE.find(function (c) { return c.indexOf(x.m[0]) >= 0; });
-    var missing = whole.filter(function (v) { return x.m.indexOf(v) < 0; });
-    items.push(['bad', '✗ ' + nm + ' is incomplete: <b>' + missing.join(', ') + '</b> ' + (missing.length > 1 ? 'are' : 'is') + ' mutually reachable with these vertices too.']);
+    if (x.verdict === 'ok') items.push(['ok', '✓ ' + nm + ' is an SCC.']);
+    else if (x.verdict === 'mix') items.push(['bad', '✗ ' + nm + ' mixes components: there is no path from <b>' + x.u + '</b> to <b>' + x.w + '</b>, so they cannot be in the same SCC.']);
+    else items.push(['bad', '✗ ' + nm + ' is incomplete: <b>' + x.missing.join(', ') + '</b> ' + (x.missing.length > 1 ? 'are' : 'is') + ' mutually reachable with these vertices too.']);
   });
-  if (un.length) items.push(['info', 'Unassigned: {' + un.join(', ') + '}. Every vertex belongs to some SCC (possibly by itself).']);
-  return { correct: correct, total: TRUE.length, perfect: correct === TRUE.length && groups.length === TRUE.length, items: items };
+  if (r.unassigned.length) items.push(['info', 'Unassigned: {' + r.unassigned.join(', ') + '}. Every vertex belongs to some SCC (possibly by itself).']);
+  return { correct: r.correct, total: r.total, perfect: r.perfect, items: items };
 }
 function showGrade(s) {
   var r = grade(s), h = '<div class="fb ' + (r.perfect ? 'ok' : 'info') + '"><b>' + (r.perfect ? 'All correct! ' : '') + r.correct + ' of ' + r.total + '</b> SCCs identified exactly.</div>';
@@ -684,40 +491,38 @@ document.addEventListener('keydown', function (ev) {
   if (playback && ev.key === 'ArrowLeft') step(-1);
 });
 
-/* submit */
+/* submit: an inline box (no pop-ups); the name is asked for only here */
 $('submitBtn').onclick = function () {
-  if ((Q.lock || Q.per) && !Q.name) { askName(); return; }
+  var box = $('submitBox'); box.hidden = false;
+  unassignedWarn();
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (!Q.name) $('nameInput').focus(); else makeLink();
+};
+$('nameInput').addEventListener('input', function () {
+  this.classList.remove('need'); unassignedWarn();
+  Q.name = this.value.trim().replace(/\s+/g, ' ');
+  if (!Q.name) delete Q.name;
+  saveHash(); $('linkArea').hidden = true; setupChrome();
+});
+function unassignedWarn() {
   var un = cur().assign.filter(function (g) { return g < 0; }).length;
-  $('submitWarn').textContent = un ? un + ' vertex' + (un > 1 ? 'es are' : ' is') + ' still unassigned. You can submit anyway, or close this and finish.' : '';
+  $('submitWarn').textContent = un ? un + ' vertex' + (un > 1 ? 'es are' : ' is') + ' still unassigned. You can submit anyway, or finish first.' : '';
+}
+$('nameInput').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') makeLink(); });
+$('makeLinkBtn').onclick = function () { makeLink(); };
+function makeLink() {
+  if ((Q.lock || Q.per) && !Q.name) { $('nameInput').classList.add('need'); $('nameInput').focus(); $('submitWarn').textContent = 'Enter your name first.'; return; }
   var url = location.href.split('#')[0] + buildHash({ p: '1', at: Date.now().toString(36) });
   $('submitLink').value = url; $('copyMsg').textContent = '';
-  $('submitDlg').showModal(); $('submitLink').select();
-};
+  $('linkArea').hidden = false; $('submitLink').select();
+  $('linkArea').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
 $('copyBtn').onclick = async function () {
   var t = $('submitLink').value;
   try { await navigator.clipboard.writeText(t); $('copyMsg').textContent = 'Copied. Paste it into Canvas.'; }
   catch (e) { $('submitLink').select(); document.execCommand('copy'); $('copyMsg').textContent = 'Copied (or press ⌘C / Ctrl+C now).'; }
 };
 $('openLinkBtn').onclick = function () { window.open($('submitLink').value, '_blank'); };
-$('submitClose').onclick = function () { $('submitDlg').close(); };
-
-/* name */
-function askName() {
-  $('nameWhy').textContent = Q.per ? 'Enter your full name as it appears in Canvas. Your graph is generated from it, and it is recorded in your submission link.' : 'Enter your name as it appears in Canvas. It is recorded in your submission link.';
-  $('nameInput').value = Q.name || ''; $('nameInput').disabled = !!(Q.per && ops.length);
-  $('nameDlg').showModal(); $('nameInput').focus();
-}
-$('nameOk').onclick = function () {
-  var v = $('nameInput').value.trim().replace(/\s+/g, ' ');
-  if (!v) { $('nameInput').focus(); return; }
-  $('nameDlg').close();
-  if (v === Q.name) return;
-  Q.name = v;
-  if (Q.per && !ops.length) { saveHash(); load(); }
-  else { saveHash(); setupChrome(); }
-};
-$('nameInput').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') $('nameOk').click(); });
-$('nameDlg').addEventListener('cancel', function (ev) { if (!Q.name) ev.preventDefault(); });
 
 /* playback controls */
 function step(d) { stopPlay(); view = Math.max(0, Math.min(ops.length, view + d)); renderAll(); }

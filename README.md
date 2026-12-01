@@ -17,7 +17,7 @@ All state lives in the URL hash.
 | --- | --- |
 | Practice (random graph, Check and Show answer available) | `https://professor-jeff.github.io/scc-explorer/` |
 | Exam, same graph for everyone | `…/#s=FINAL-A&n=10&lock=1` |
-| Exam, a different graph per student (seeded by seed + name) | `…/#s=FINAL-A&n=10&lock=1&per=1` |
+| Exam, a different graph per student (random code `r` assigned on first open) | `…/#s=FINAL-A&n=10&lock=1&per=1` |
 
 Parameters: `s` seed, `n` vertices (3–16), `lock=1` exam mode (asks for a
 name, hides New graph / **Seal (`z`).** Every link with answers carries a keyed checksum over all
@@ -48,3 +48,15 @@ instructor key (footer "instructor" link); the page stores only its SHA-256.
 ## Deploying
 
 Edit `index.html` and push to `main`. GitHub Pages redeploys within about a minute.
+
+## Files
+
+- `index.html`: the exercise. The name is asked for only at Submit, in an
+  inline box (no pop-ups).
+- `scc-core.js`: shared logic (graph generator, SCCs, step replay, seal,
+  grading) used by both pages, so they always agree.
+- `grade.html`: batch grader (instructor key required). Drop in the Canvas
+  quiz's Student Analysis CSV (Quiz Statistics → Student Analysis) or paste
+  links; get one row per student with score, points, mistakes, time, steps
+  and flags (edited, not exam, wrong code/variant, name mismatch, duplicate
+  link/graph/steps, too fast, late), plus a CSV download. Nothing is uploaded.

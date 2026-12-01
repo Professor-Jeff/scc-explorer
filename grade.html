@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>SCC Explorer · Batch grader</title>
+<style>
+  :root { --ink: #1f2328; --muted: #656d76; --line: #d0d7de; --bg: #f6f8fa; --card: #fff; --accent: #2563eb; --ok: #1b7f2a; --bad: #b42318; --warn: #9a6700; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  .wrap { max-width: 1400px; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.35rem; margin: 0 0 .2rem; }
+  p.lead { margin: 0 0 1rem; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .8rem; margin-bottom: 1rem; }
+  .card h2 { font-size: 1rem; margin: 0 0 .5rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem 1rem; }
+  label { font-size: .88rem; display: block; }
+  label > input, label > select { display: block; width: 100%; margin-top: .2rem; }
+  input[type=text], input[type=number], input[type=password], input[type=datetime-local], select, textarea { font: inherit; font-size: .92rem; padding: .35rem .45rem; border: 1px solid #b6bec8; border-radius: 6px; }
+  textarea { width: 100%; font: .85rem ui-monospace, Menlo, monospace; resize: vertical; }
+  button { font: inherit; font-size: .92rem; padding: .38rem .8rem; border: 1px solid #b6bec8; border-radius: 6px; background: #fff; cursor: pointer; }
+  button:hover { background: #eef2f6; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .row { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+  .hint { color: var(--muted); font-size: .85rem; }
+  #drop { border: 2px dashed #9aa4af; border-radius: 8px; padding: .9rem; text-align: center; color: var(--muted); margin-bottom: .6rem; }
+  #drop.over { border-color: var(--accent); background: #e8f0fe; color: var(--accent); }
+  #summary { display: flex; gap: 1.5rem; flex-wrap: wrap; font-size: .95rem; margin-bottom: .6rem; }
+  #summary b { font-size: 1.15rem; }
+  .tablewrap { overflow: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: .86rem; }
+  th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid #eaeef2; vertical-align: top; }
+  th { position: sticky; top: 0; background: #f0f3f6; cursor: pointer; white-space: nowrap; user-select: none; }
+  th.sorted::after { content: " ▾"; } th.sorted.asc::after { content: " ▴"; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.flagged td { background: #fff8e6; }
+  tr.bad td { background: #fdecea; }
+  .flag { display: inline-block; font-size: .78rem; border-radius: 4px; padding: .05rem .35rem; margin: 0 .2rem .2rem 0; background: #fff1c2; color: #6b4e00; }
+  .flag.red { background: #fbd5d0; color: var(--bad); }
+  .score.full { color: var(--ok); font-weight: 700; }
+  .mist { color: var(--muted); }
+  #gate { max-width: 26rem; margin: 4rem auto; }
+  .hide { display: none !important; }
+  code { font-size: .85em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SCC Explorer · Batch grader</h1>
+  <p class="lead">Grade a whole quiz of submitted SCC Explorer links at once. Everything runs in this browser; nothing is uploaded.</p>
+
+  <div class="card" id="gate">
+    <h2>Instructor key</h2>
+    <div class="row"><input type="password" id="keyIn" style="flex:1" placeholder="Key"><button class="primary" id="keyBtn">Unlock</button></div>
+    <p class="hint" id="keyMsg"></p>
+  </div>
+
+  <div id="app" class="hide">
+    <div class="card">
+      <h2>1. Settings</h2>
+      <div class="grid">
+        <label>Exam codes (comma-separated; ranges like <code>F26-FINAL-1..6</code>)
+          <input type="text" id="codes" value="F26-FINAL-1..6"></label>
+        <label>Vertices (<code>n</code>)
+          <input type="number" id="nExp" value="10" min="3" max="16"></label>
+        <label>Points per question
+          <input type="number" id="pts" value="10" min="0" step="0.5"></label>
+        <label>Scoring
+          <select id="rule">
+            <option value="prop">Proportional: points × correct SCCs / total</option>
+            <option value="all">All or nothing: full points only if perfect</option>
+          </select></label>
+        <label>Deadline (optional; flags later submit times)
+          <input type="datetime-local" id="deadline"></label>
+        <label>"Too fast" threshold for perfect answers (seconds)
+          <input type="number" id="fast" value="60" min="0"></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2. Submissions</h2>
+      <div id="drop">Drop the Canvas <b>Student Analysis</b> CSV here (Quiz → Quiz Statistics → Student Analysis), or <label style="display:inline"><u style="cursor:pointer">choose a file</u><input type="file" id="file" accept=".csv,text/csv" class="hide"></label>.</div>
+      <p class="hint">Or paste links (one per line; anything else on the line is ignored):</p>
+      <textarea id="paste" rows="5" placeholder="https://professor-jeff.github.io/scc-explorer/#s=F26-FINAL-4&n=10&lock=1&per=1&r=…&name=…&p=1&at=…&a=…&z=…"></textarea>
+      <div class="row" style="margin-top:.5rem">
+        <button class="primary" id="gradeBtn">Grade</button>
+        <span class="hint" id="srcMsg"></span>
+      </div>
+    </div>
+
+    <div class="card hide" id="results">
+      <h2>3. Results</h2>
+      <div id="summary"></div>
+      <div class="row" style="margin-bottom:.6rem">
+        <label style="display:flex;gap:.35rem;align-items:center"><input type="checkbox" id="onlyFlagged"> Only rows with flags</label>
+        <span style="flex:1"></span>
+        <button id="csvBtn">Download CSV</button>
+      </div>
+      <div class="tablewrap"><table id="tbl"></table></div>
+      <p class="hint">Flags: <b>edited</b> link failed its seal · <b>not exam</b> missing <code>lock=1</code>/<code>per=1</code> · <b>code</b> not one of the exam codes · <b>variant</b> link's code differs from the question the student was given · <b>name?</b> link name doesn't match the Canvas name · <b>dup link</b>/<b>same graph</b>/<b>same steps</b> shared with another row · <b>fast</b> perfect answer quicker than the threshold or with no exploration · <b>late</b> after the deadline.</p>
+    </div>
+  </div>
+</div>
+
+<script src="scc-core.js"></script>
+<script>
+(function () {
+'use strict';
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+/* ---------- key gate (same key and storage as the exercise page) ---------- */
+async function tryKey(k) {
+  try { if (k && await SCC.sha256(k.trim()) === SCC.KEY_HASH) { localStorage.setItem('scc_key', k.trim()); $('gate').classList.add('hide'); $('app').classList.remove('hide'); return true; } } catch (e) {}
+  return false;
+}
+$('keyBtn').onclick = async function () { if (!(await tryKey($('keyIn').value))) $('keyMsg').textContent = 'That key did not match.'; };
+$('keyIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('keyBtn').click(); });
+tryKey(localStorage.getItem('scc_key'));
+
+/* ---------- input ---------- */
+var csvRows = null, csvName = '';
+function parseCSV(text) {
+  var rows = [], row = [], f = '', q = false;
+  for (var i = 0; i < text.length; i++) {
+    var c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(function (r) { return r.some(function (x) { return x.trim(); }); });
+}
+function loadFile(file) {
+  var rd = new FileReader();
+  rd.onload = function () { csvRows = parseCSV(String(rd.result).replace(/^﻿/, '')); csvName = file.name; $('srcMsg').textContent = 'Loaded ' + file.name + ' (' + Math.max(0, csvRows.length - 1) + ' rows).'; run(); };
+  rd.readAsText(file);
+}
+$('file').onchange = function () { if (this.files[0]) loadFile(this.files[0]); };
+var drop = $('drop');
+['dragenter', 'dragover'].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
+['dragleave', 'drop'].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
+drop.addEventListener('drop', function (e) { var f = e.dataTransfer.files[0]; if (f) loadFile(f); });
+$('gradeBtn').onclick = function () { run(); };
+
+var LINK_RE = /https?:\/\/[^\s"'<>]*scc-explorer\/?[^\s"'<>]*#[^\s"'<>]+/g;
+function expandCodes(str) {
+  var out = [];
+  str.split(',').map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (c) {
+    var m = /^(.*?)(\d+)\.\.(\d+)$/.exec(c);
+    if (m) for (var i = +m[2]; i <= +m[3]; i++) out.push(m[1] + i); else out.push(c);
+  });
+  return out;
+}
+function normName(s) {
+  s = String(s || '').toLowerCase();
+  if (s.indexOf(',') >= 0) { var p = s.split(','); s = p.slice(1).join(' ') + ' ' + p[0]; }   // "Last, First"
+  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(function (t) { return t.length > 1; });
+}
+function namesMatch(a, b) {
+  var A = normName(a), B = normName(b);
+  if (!A.length || !B.length) return false;
+  var inB = A.filter(function (t) { return B.indexOf(t) >= 0; }).length;
+  return inB >= Math.min(2, A.length, B.length);
+}
+
+/* Collect {canvasName, submittedCanvas, expectedCode, link, extraLinks} per submission */
+function collect() {
+  var items = [];
+  if (csvRows && csvRows.length > 1) {
+    var head = csvRows[0].map(function (h) { return h.trim(); }), lower = head.map(function (h) { return h.toLowerCase(); });
+    var iName = lower.indexOf('name'), iSub = lower.indexOf('submitted');
+    csvRows.slice(1).forEach(function (r) {
+      var found = [];
+      r.forEach(function (cell, ci) {
+        (cell.match(LINK_RE) || []).forEach(function (l) {
+          var hm = /[#&]s=([^&\s"'<>]+)/.exec(head[ci] || '');      // the question's own link names its exam code
+          found.push({ link: l, expected: hm ? decodeURIComponent(hm[1]) : '' });
+        });
+      });
+      items.push({ canvasName: iName >= 0 ? r[iName] : '', canvasSubmitted: iSub >= 0 ? r[iSub] : '',
+                   link: found.length ? found[found.length - 1].link : '', expected: found.length ? found[found.length - 1].expected : '', nLinks: found.length });
+    });
+  }
+  ($('paste').value.match(LINK_RE) || []).forEach(function (l) { items.push({ canvasName: '', canvasSubmitted: '', link: l, expected: '', nLinks: 1 }); });
+  return items;
+}
+
+/* ---------- grading ---------- */
+var RESULTS = [], sortKey = 'canvas', sortAsc = true;
+function run() {
+  var items = collect();
+  if (!items.length) { $('srcMsg').textContent = 'No submissions found. Load a CSV or paste links.'; return; }
+  var codes = expandCodes($('codes').value), nExp = String(SCC.clampN($('nExp').value)), pts = +$('pts').value || 0, rule = $('rule').value;
+  var deadline = $('deadline').value ? new Date($('deadline').value) : null, fast = +$('fast').value || 0;
+
+  RESULTS = items.map(function (it) {
+    var R = { canvas: it.canvasName, link: it.link, flags: [], red: false };
+    function flag(t, red) { R.flags.push({ t: t, red: !!red }); if (red) R.red = true; }
+    if (!it.link) { R.score = 0; R.points = 0; flag('no link', true); R.mistakes = '—'; return R; }
+    var A; try { A = SCC.analyze(it.link); } catch (e) { flag('unreadable', true); R.score = 0; R.points = 0; return R; }
+    var q = A.q, g = A.grade;
+    R.A = A; R.linkName = q.name || ''; R.code = q.s || ''; R.graphKey = SCC.graphSeedOf(q) + '|' + A.n;
+    R.correct = g.correct; R.total = g.total; R.perfect = g.perfect;
+    R.score = g.total ? g.correct / g.total : 0;
+    R.points = Math.round((rule === 'all' ? (g.perfect ? pts : 0) : pts * R.score) * 100) / 100;
+    R.seconds = A.seconds; R.steps = A.ops.length; R.undos = A.ops.filter(function (o) { return o.op === 'u' || o.op === 'r' || o.op === 'd'; }).length;
+    R.submitted = A.submitted && !isNaN(A.submitted) ? A.submitted : null;
+    var m = [];
+    g.groups.forEach(function (x) {
+      if (x.verdict === 'mix') m.push('{' + x.m.join(',') + '} mixes (no path ' + x.u + '→' + x.w + ')');
+      else if (x.verdict === 'incomplete') m.push('{' + x.m.join(',') + '} missing ' + x.missing.join(','));
+    });
+    if (g.unassigned.length) m.push(g.unassigned.length + ' unassigned');
+    if (g.correct === g.total && !g.perfect) m.push('extra groups');
+    R.mistakes = m.join('; ') || (g.perfect ? '' : '—');
+    R.key = A.TRUE.map(function (c) { return '{' + c.join(',') + '}'; }).join(' ');
+
+    if (!A.sealOk) flag('edited', true);
+    if (q.p !== '1') flag('not a submit link');
+    if (q.lock !== '1' || q.per !== '1') flag('not exam', true);
+    if (codes.length && codes.indexOf(q.s) < 0) flag('code ' + (q.s || '?'), true);
+    if (q.n !== nExp) flag('n=' + q.n, true);
+    if (it.expected && it.expected !== q.s) flag('variant: got ' + q.s + ', asked ' + it.expected, true);
+    if (!q.name) flag('no name', true);
+    else if (it.canvasName && !namesMatch(it.canvasName, q.name)) flag('name?', true);
+    if (it.nLinks > 1) flag(it.nLinks + ' links (graded last)');
+    if (deadline && R.submitted && R.submitted > deadline) flag('late', true);
+    if (g.perfect && (A.seconds < fast || (R.undos === 0 && R.steps <= g.total))) flag('fast: ' + A.seconds + 's, ' + R.steps + ' steps');
+    return R;
+  });
+
+  // cross-row checks
+  function dupes(keyFn, label) {
+    var seen = {};
+    RESULTS.forEach(function (R, i) { var k = R.A && keyFn(R); if (k) (seen[k] = seen[k] || []).push(i); });
+    Object.keys(seen).forEach(function (k) { if (seen[k].length > 1) seen[k].forEach(function (i) {
+      var others = seen[k].filter(function (j) { return j !== i; }).map(function (j) { return RESULTS[j].canvas || RESULTS[j].linkName || ('row ' + (j + 1)); });
+      RESULTS[i].flags.push({ t: label + ' as ' + others.join(', '), red: true }); RESULTS[i].red = true;
+    }); });
+  }
+  dupes(function (R) { return R.A.q.z; }, 'dup link');
+  dupes(function (R) { return R.A.q.per ? R.graphKey : ''; }, 'same graph');
+  dupes(function (R) { return R.steps >= 3 ? R.A.q.a.replace(/(^|_)\d+/g, '$1') : ''; }, 'same steps');
+
+  $('results').classList.remove('hide');
+  render();
+}
+
+function fmtT(s) { if (s == null) return ''; var m = Math.floor(s / 60), r = s % 60; return m + ':' + (r < 10 ? '0' : '') + r; }
+function playbackHref(R) { return R.link; }
+var COLS = [
+  ['canvas', 'Canvas name'], ['linkName', 'Name in link'], ['code', 'Code'], ['score', 'Score'], ['points', 'Points'],
+  ['mistakes', 'Mistakes'], ['seconds', 'Time'], ['steps', 'Steps'], ['submitted', 'Submitted'], ['flags', 'Flags'], ['open', '']
+];
+function render() {
+  var rows = RESULTS.slice();
+  if ($('onlyFlagged').checked) rows = rows.filter(function (R) { return R.flags.length; });
+  rows.sort(function (a, b) {
+    var x = sortKey === 'flags' ? a.flags.length : a[sortKey], y = sortKey === 'flags' ? b.flags.length : b[sortKey];
+    if (x instanceof Date) x = +x; if (y instanceof Date) y = +y;
+    if (x == null) x = ''; if (y == null) y = '';
+    var c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+    return sortAsc ? c : -c;
+  });
+  var h = '<thead><tr>' + COLS.map(function (c) { return '<th data-k="' + c[0] + '" class="' + (c[0] === sortKey ? 'sorted' + (sortAsc ? ' asc' : '') : '') + '">' + c[1] + '</th>'; }).join('') + '</tr></thead><tbody>';
+  rows.forEach(function (R) {
+    h += '<tr class="' + (R.red ? 'bad' : R.flags.length ? 'flagged' : '') + '">' +
+      '<td>' + esc(R.canvas) + '</td><td>' + esc(R.linkName) + '</td><td>' + esc(R.code) + '</td>' +
+      '<td class="num score' + (R.perfect ? ' full' : '') + '">' + (R.total ? R.correct + '/' + R.total : '') + '</td>' +
+      '<td class="num">' + (R.points != null ? R.points : '') + '</td>' +
+      '<td class="mist">' + esc(R.mistakes || '') + '</td>' +
+      '<td class="num">' + fmtT(R.seconds) + '</td><td class="num">' + (R.steps != null ? R.steps : '') + '</td>' +
+      '<td class="num">' + (R.submitted ? R.submitted.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') + '</td>' +
+      '<td>' + R.flags.map(function (f) { return '<span class="flag' + (f.red ? ' red' : '') + '">' + esc(f.t) + '</span>'; }).join('') + '</td>' +
+      '<td>' + (R.link ? '<a href="' + esc(playbackHref(R)) + '" target="_blank" rel="noopener">Open</a>' : '') + '</td></tr>';
+  });
+  $('tbl').innerHTML = h + '</tbody>';
+  var graded = RESULTS.filter(function (R) { return R.A; }), perfect = graded.filter(function (R) { return R.perfect; }).length;
+  var mean = graded.length ? graded.reduce(function (t, R) { return t + R.score; }, 0) / graded.length : 0;
+  $('summary').innerHTML = '<span><b>' + RESULTS.length + '</b> rows</span><span><b>' + graded.length + '</b> graded</span><span><b>' + perfect + '</b> perfect</span>' +
+    '<span>mean <b>' + Math.round(mean * 100) + '%</b></span><span><b>' + RESULTS.filter(function (R) { return R.flags.length; }).length + '</b> with flags</span>';
+}
+$('tbl').addEventListener('click', function (e) {
+  var th = e.target.closest('th'); if (!th || !th.dataset.k || th.dataset.k === 'open') return;
+  if (sortKey === th.dataset.k) sortAsc = !sortAsc; else { sortKey = th.dataset.k; sortAsc = true; }
+  render();
+});
+$('onlyFlagged').onchange = render;
+$('csvBtn').onclick = function () {
+  var head = ['Canvas name', 'Name in link', 'Code', 'Correct', 'Total SCCs', 'Points', 'Mistakes', 'Answer key', 'Seconds', 'Steps', 'Submitted', 'Flags', 'Link'];
+  var lines = [head].concat(RESULTS.map(function (R) {
+    return [R.canvas, R.linkName, R.code, R.correct, R.total, R.points, R.mistakes, R.key, R.seconds, R.steps, R.submitted ? R.submitted.toISOString() : '', R.flags.map(function (f) { return f.t; }).join('; '), R.link];
+  })).map(function (r) { return r.map(function (v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); });
+  var blob = new Blob([lines.join('\n')], { type: 'text/csv' }), a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'scc-grades' + (csvName ? '-' + csvName.replace(/\.csv$/i, '') : '') + '.csv'; a.click();
+};
+})();
+</script>
+</body>
+</html>
