@@ -182,7 +182,7 @@ function readHash(src) { return SCC.readHash(src === undefined ? location.hash :
 function enc(v) { return encodeURIComponent(v).replace(/%3A/g, ':').replace(/%2F/gi, '/'); }
 function buildHash(extra) {
   var q = Object.assign({}, Q, extra || {}), parts = [];
-  ['s', 'n', 'lock', 'per', 'r', 'name', 'p', 'at', 'a'].forEach(function (k) { if (q[k] !== undefined && q[k] !== '' && q[k] !== null) parts.push(k + '=' + enc(q[k])); });
+  ['s', 'n', 'lock', 'per', 'r', 't0', 'name', 'p', 'at', 'a'].forEach(function (k) { if (q[k] !== undefined && q[k] !== '' && q[k] !== null) parts.push(k + '=' + enc(q[k])); });
   if (q.a || q.p) parts.push('z=' + seal(q));
   return '#' + parts.join('&');
 }
@@ -221,6 +221,7 @@ function load() {
     if (R2 && (R2.r || R2.name) && sealOk(R2)) { Q = R2; restored = !!R2.name; }
   }
   if (!playback && Q.per && !Q.r && !Q.name) Q.r = practiceSeed();   // this student's own graph
+  if (!playback && !Q.t0) Q.t0 = Date.now().toString(36);              // start time, kept through reloads
   if (!Q.s) { Q.s = practiceSeed(); Q.n = Q.n || '8'; }
   var n = Math.max(3, Math.min(16, parseInt(Q.n, 10) || 8)); Q.n = String(n);
   G = generate(graphSeed(), n);
@@ -231,7 +232,10 @@ function load() {
   ops = decodeOps(Q.a, n);
   states = replay(n, ops);
   view = states.length - 1;
-  selected.clear(); showAns = false; lastT = Date.now(); stopPlay();
+  // Time the next step from the previous one even across a reload: start + recorded gaps.
+  var sumDt = ops.reduce(function (t, o) { return t + o.dt; }, 0), t0ms = Q.t0 ? parseInt(Q.t0, 36) : NaN;
+  lastT = !isNaN(t0ms) && t0ms + sumDt * 1000 <= Date.now() ? t0ms + sumDt * 1000 : Date.now();
+  selected.clear(); showAns = false; stopPlay();
   document.body.classList.toggle('pb', playback);
   if (!playback) saveHash();
   setupChrome();
@@ -353,7 +357,9 @@ function renderPlayback() {
   if (!playback) return;
   var rng = document.getElementById('pbRange'); rng.max = ops.length; rng.value = view;
   var times = [0]; ops.forEach(function (o, i) { times.push(times[i] + o.dt); });
-  document.getElementById('pbInfo').textContent = 'Step ' + view + ' of ' + ops.length + ' · elapsed ' + fmtT(times[view]) + ' of ' + fmtT(times[ops.length]);
+  var tot = Q.t0 && Q.at ? Math.max(0, Math.round((parseInt(Q.at, 36) - parseInt(Q.t0, 36)) / 1000)) : null;
+  document.getElementById('pbInfo').textContent = 'Step ' + view + ' of ' + ops.length + ' · elapsed ' + fmtT(times[view]) + ' of ' + fmtT(times[ops.length]) +
+    (tot != null ? ' · submitted at ' + fmtT(tot) + ' (' + fmtT(Math.max(0, tot - times[ops.length])) + ' after the last step)' : '');
   var lis = '<li data-k="0" class="' + (view === 0 ? 'cur' : '') + '"><span class="t">0:00</span><span>Start: all vertices unassigned</span></li>';
   var undone = [], stack = [];
   ops.forEach(function (o, i) { if (o.op === 'u') undone[i] = stack.pop(); else stack.push(i); });

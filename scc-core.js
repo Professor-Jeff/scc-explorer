@@ -205,7 +205,8 @@ var SEALED = ['s', 'n', 'lock', 'per', 'name', 'p', 'at', 'a'];
 var _k = [108,105,105,60,105,106,105,111,63,57,59,105,57,106,106,60,109,56,104,98,109,60,62,60].map(function (c) { return String.fromCharCode(c ^ 0x5a); }).join('');
 function seal(q) {
   var str = SEALED.map(function (k) { return k + '=' + (q[k] === undefined || q[k] === null ? '' : String(q[k])); }).join('&') +
-            (q.r ? '&r=' + q.r : '');      // r added later; appended only when present so older seals stay valid
+            (q.r ? '&r=' + q.r : '') +      // r and t0 added later; appended only when present
+            (q.t0 ? '&t0=' + q.t0 : '');    // so older links keep their valid seals
   var a = hashStr(_k + '|' + str), b = hashStr(str + '|' + _k + '|' + a);
   return a.toString(36).padStart(7, '0') + b.toString(36).padStart(7, '0');
 }
@@ -238,6 +239,10 @@ function gradeState(G, TRUE, REACH, s) {
   return { correct: correct, total: TRUE.length, perfect: correct === TRUE.length && groups.length === TRUE.length, groups: groups, unassigned: unassigned };
 }
 
+/* at / t0 are millisecond timestamps in base 36. t0 = when this answer was
+   first opened (kept through reloads), at = when the submit link was made.  */
+function toDate(b36) { if (!b36) return null; var d = new Date(parseInt(b36, 36)); return isNaN(d) ? null : d; }
+
 /* Everything about one link, for playback and the grader. */
 function analyze(link) {
   var q = readHash(link), n = clampN(q.n);
@@ -245,11 +250,12 @@ function analyze(link) {
   var ops = decodeOps(q.a, n), states = replay(n, ops), fin = states[states.length - 1];
   return { q: q, n: n, G: G, TRUE: TRUE, REACH: REACH, ops: ops, states: states, final: fin,
            sealOk: sealOk(Object.assign({}, q, { n: String(n) })), grade: gradeState(G, TRUE, REACH, fin),
-           seconds: ops.reduce(function (t, o) { return t + o.dt; }, 0), submitted: q.at ? new Date(parseInt(q.at, 36)) : null };
+           seconds: ops.reduce(function (t, o) { return t + o.dt; }, 0), submitted: toDate(q.at), started: toDate(q.t0),
+           total: q.t0 && q.at ? Math.max(0, Math.round((parseInt(q.at, 36) - parseInt(q.t0, 36)) / 1000)) : null };
 }
 
 root.SCC = { hashStr: hashStr, mulberry32: mulberry32, shuffle: shuffle, generate: generate, sccs: sccs, reach: reach,
   emptyState: emptyState, applyOp: applyOp, replay: replay, encodeOps: encodeOps, decodeOps: decodeOps,
   readHash: readHash, clampN: clampN, graphSeedOf: graphSeedOf, SEALED: SEALED, seal: seal, sealOk: sealOk,
-  KEY_HASH: KEY_HASH, sha256: sha256, gradeState: gradeState, analyze: analyze };
+  toDate: toDate, KEY_HASH: KEY_HASH, sha256: sha256, gradeState: gradeState, analyze: analyze };
 })(typeof window !== 'undefined' ? window : global);

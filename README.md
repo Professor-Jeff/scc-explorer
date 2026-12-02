@@ -35,7 +35,7 @@ the bare exam link opens again, with a "Not you? Start fresh" button for
 shared lab computers.
 
 Check / Show answer), `per=1` per-student graph,
-`name`, `a` action log, `z` seal, `p=1` playback, `at` submit time (ms, base 36).
+`t0` start time (ms, base 36; set on first open, kept through reloads), `name`, `a` action log, `z` seal, `p=1` playback, `at` submit time (ms, base 36).
 
 Action log: `<seconds since previous step><op><payload>` joined by `_`:
 `n3.5.7` new group, `m2:3.5` move into group 2 (`mx:` = unassign), `d2`

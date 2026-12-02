@@ -98,7 +98,7 @@
         <button id="csvBtn">Download CSV</button>
       </div>
       <div class="tablewrap"><table id="tbl"></table></div>
-      <p class="hint">Flags: <b>edited</b> link failed its seal · <b>not exam</b> missing <code>lock=1</code>/<code>per=1</code> · <b>code</b> not one of the exam codes · <b>variant</b> link's code differs from the question the student was given · <b>name?</b> link name doesn't match the Canvas name · <b>dup link</b>/<b>same graph</b>/<b>same steps</b> shared with another row · <b>fast</b> perfect answer quicker than the threshold or with no exploration · <b>late</b> after the deadline.</p>
+      <p class="hint">Flags: <b>edited</b> link failed its seal · <b>not exam</b> missing <code>lock=1</code>/<code>per=1</code> · <b>code</b> not one of the exam codes · <b>variant</b> link's code differs from the question the student was given · <b>name?</b> link name doesn't match the Canvas name · <b>dup link</b>/<b>same graph</b>/<b>same steps</b> shared with another row · <b>fast</b> perfect answer quicker than the threshold or with no exploration · <b>late</b> after the deadline. <b>Time</b> is start to submit; <b>*</b> marks older links without a start time (first open to last step only).</p>
     </div>
   </div>
 </div>
@@ -207,7 +207,8 @@ function run() {
     R.correct = g.correct; R.total = g.total; R.perfect = g.perfect;
     R.score = g.total ? g.correct / g.total : 0;
     R.points = Math.round((rule === 'all' ? (g.perfect ? pts : 0) : pts * R.score) * 100) / 100;
-    R.seconds = A.seconds; R.steps = A.ops.length; R.undos = A.ops.filter(function (o) { return o.op === 'u' || o.op === 'r' || o.op === 'd'; }).length;
+    R.seconds = A.total != null ? A.total : A.seconds; R.after = A.total != null ? Math.max(0, A.total - A.seconds) : null;
+    R.started = A.started; R.steps = A.ops.length; R.undos = A.ops.filter(function (o) { return o.op === 'u' || o.op === 'r' || o.op === 'd'; }).length;
     R.submitted = A.submitted && !isNaN(A.submitted) ? A.submitted : null;
     var m = [];
     g.groups.forEach(function (x) {
@@ -229,7 +230,7 @@ function run() {
     else if (it.canvasName && !namesMatch(it.canvasName, q.name)) flag('name?', true);
     if (it.nLinks > 1) flag(it.nLinks + ' links (graded last)');
     if (deadline && R.submitted && R.submitted > deadline) flag('late', true);
-    if (g.perfect && (A.seconds < fast || (R.undos === 0 && R.steps <= g.total))) flag('fast: ' + A.seconds + 's, ' + R.steps + ' steps');
+    if (g.perfect && (R.seconds < fast || (R.undos === 0 && R.steps <= g.total))) flag('fast: ' + R.seconds + 's, ' + R.steps + ' steps');
     return R;
   });
 
@@ -254,7 +255,7 @@ function fmtT(s) { if (s == null) return ''; var m = Math.floor(s / 60), r = s %
 function playbackHref(R) { return R.link; }
 var COLS = [
   ['canvas', 'Canvas name'], ['linkName', 'Name in link'], ['code', 'Code'], ['score', 'Score'], ['points', 'Points'],
-  ['mistakes', 'Mistakes'], ['seconds', 'Time'], ['steps', 'Steps'], ['submitted', 'Submitted'], ['flags', 'Flags'], ['open', '']
+  ['mistakes', 'Mistakes'], ['seconds', 'Time'], ['after', 'After last step'], ['steps', 'Steps'], ['started', 'Started'], ['submitted', 'Submitted'], ['flags', 'Flags'], ['open', '']
 ];
 function render() {
   var rows = RESULTS.slice();
@@ -273,7 +274,9 @@ function render() {
       '<td class="num score' + (R.perfect ? ' full' : '') + '">' + (R.total ? R.correct + '/' + R.total : '') + '</td>' +
       '<td class="num">' + (R.points != null ? R.points : '') + '</td>' +
       '<td class="mist">' + esc(R.mistakes || '') + '</td>' +
-      '<td class="num">' + fmtT(R.seconds) + '</td><td class="num">' + (R.steps != null ? R.steps : '') + '</td>' +
+      '<td class="num" title="' + (R.after != null ? 'start to submit' : 'first open to last step (older link: no start time)') + '">' + fmtT(R.seconds) + (R.A && R.after == null ? '*' : '') + '</td>' +
+      '<td class="num">' + (R.after != null ? fmtT(R.after) : '') + '</td><td class="num">' + (R.steps != null ? R.steps : '') + '</td>' +
+      '<td class="num">' + (R.started ? R.started.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') + '</td>' +
       '<td class="num">' + (R.submitted ? R.submitted.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') + '</td>' +
       '<td>' + R.flags.map(function (f) { return '<span class="flag' + (f.red ? ' red' : '') + '">' + esc(f.t) + '</span>'; }).join('') + '</td>' +
       '<td>' + (R.link ? '<a href="' + esc(playbackHref(R)) + '" target="_blank" rel="noopener">Open</a>' : '') + '</td></tr>';
@@ -291,9 +294,9 @@ $('tbl').addEventListener('click', function (e) {
 });
 $('onlyFlagged').onchange = render;
 $('csvBtn').onclick = function () {
-  var head = ['Canvas name', 'Name in link', 'Code', 'Correct', 'Total SCCs', 'Points', 'Mistakes', 'Answer key', 'Seconds', 'Steps', 'Submitted', 'Flags', 'Link'];
+  var head = ['Canvas name', 'Name in link', 'Code', 'Correct', 'Total SCCs', 'Points', 'Mistakes', 'Answer key', 'Seconds', 'Seconds after last step', 'Steps', 'Started', 'Submitted', 'Flags', 'Link'];
   var lines = [head].concat(RESULTS.map(function (R) {
-    return [R.canvas, R.linkName, R.code, R.correct, R.total, R.points, R.mistakes, R.key, R.seconds, R.steps, R.submitted ? R.submitted.toISOString() : '', R.flags.map(function (f) { return f.t; }).join('; '), R.link];
+    return [R.canvas, R.linkName, R.code, R.correct, R.total, R.points, R.mistakes, R.key, R.seconds, R.after, R.steps, R.started ? R.started.toISOString() : '', R.submitted ? R.submitted.toISOString() : '', R.flags.map(function (f) { return f.t; }).join('; '), R.link];
   })).map(function (r) { return r.map(function (v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); });
   var blob = new Blob([lines.join('\n')], { type: 'text/csv' }), a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = 'scc-grades' + (csvName ? '-' + csvName.replace(/\.csv$/i, '') : '') + '.csv'; a.click();
