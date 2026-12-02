@@ -45,6 +45,23 @@ Check / Show answer / grading are offered only for practice seeds (six
 lowercase letters/digits, no `lock`/`per`). For any other seed they need the
 instructor key (footer "instructor" link); the page stores only its SHA-256.
 
+## Demo links
+
+`#demo=1&s=<seed>&n=<n>&dz=<seal>` plays a **correct answer** that the page
+computes itself: one new group per SCC, starting each time from the lowest
+unassigned vertex. Each step is shown click by click: a pointer selects each
+member (it lights up as selected), then clicks **＋ New group**. A narration
+line explains why the group is one SCC (the start vertex reaches every member
+and each reaches it back) and names a vertex that is left out and why
+(reached but can't get back, or the other way round). It autoplays (Slow /
+Normal / Fast); the step list is hidden. The **Demo link…** button (next to
+Show answer: practice graphs, or with the instructor key) makes one for the
+graph on screen. Demo links reveal the answer, so they are refused (falling
+back to the plain exercise) when edited, when they carry `lock`/`per`, or
+when a non-practice seed has no valid `dz` (keyed in `scc-core.js`,
+honest-people-honest). The click-by-click display and speed control also apply
+to ordinary playback of submitted links.
+
 ## Deploying
 
 Edit `index.html` and push to `main`. GitHub Pages redeploys within about a minute.

@@ -85,6 +85,17 @@
   #submitBox textarea { width: 100%; font: .85rem ui-monospace, Menlo, monospace; padding: .4rem; border: 1px solid #b6bec8; border-radius: 6px; resize: vertical; }
   #submitBox .row { display: flex; gap: .5rem; margin-top: .4rem; flex-wrap: wrap; }
   #nameInput.need { border-color: var(--bad); outline: 2px solid #f5c2bd; }
+  /* playback: the press being shown (pointer + ring), demo narration */
+  .node.press circle { stroke: var(--accent); stroke-width: 7; }
+  .press { box-shadow: 0 0 0 3px #fff, 0 0 0 7px var(--accent) !important; animation: pulse .6s ease-out; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 3px #fff, 0 0 0 16px rgba(37,99,235,.15); } }
+  #cursor { position: fixed; z-index: 60; width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--accent); background: rgba(37,99,235,.18); pointer-events: none; transform: translate(-50%, -50%); transition: left .3s ease, top .3s ease; display: none; }
+  #cursor.click { animation: click .26s ease-in-out .28s; }
+  @keyframes click { 50% { transform: translate(-50%, -50%) scale(.55); } }
+  @media (prefers-reduced-motion: reduce) { #cursor { transition: none; } #cursor.click, .press { animation: none; } }
+  .narr { margin-top: .5rem; padding: .5rem .7rem; border-left: 4px solid var(--accent); background: #f3f7ff; border-radius: 6px; font-size: 1rem; min-height: 2.4rem; line-height: 1.4; }
+  body:not(.demo) .narr { display: none; }
+  body.demo #steplog, body.demo #pbInfo { display: none; }
   footer { text-align: center; color: var(--muted); font-size: .8rem; padding-bottom: 1rem; }
   footer a { color: var(--muted); }
 </style>
@@ -105,6 +116,7 @@
       <button id="newGraphBtn">New graph</button>
       <span class="grow"></span>
       <button id="showAnsBtn" title="Color the graph by its true SCCs">Show answer</button>
+      <button id="demoBtn" title="A link that plays a correct answer on this graph, click by click">Demo link…</button>
       <button id="condBtn" title="Collapse each SCC into one node: the condensation is always a DAG" style="display:none">Condensed graph</button>
     </div>
     <div class="bar" id="viewBar" style="display:none">
@@ -124,9 +136,11 @@
         <button id="pbPlay">▶ Play</button>
         <button id="pbNext" title="Forward one step">▶</button>
         <button id="pbLast" title="Final answer">⏭</button>
-        <input type="range" id="pbRange" min="0" max="0" value="0">
+        <input type="range" id="pbRange" min="0" max="0" value="0" aria-label="Step">
+        <label class="meta" style="margin:0">Speed <select id="pbSpeed"><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="2">Fast</option></select></label>
       </div>
       <div class="meta" id="pbInfo"></div>
+      <div class="narr" id="narr" aria-live="polite"></div>
       <ul id="steplog"></ul>
       <div class="bar" style="margin-top:.6rem">
         <span class="grow"></span>
@@ -165,6 +179,7 @@
 </main>
 <footer>COMP 220 · <a href="#" id="keyLink">instructor</a></footer>
 <div id="ghost"></div>
+<div id="cursor" aria-hidden="true"></div>
 
 
 <script src="scc-core.js"></script>
@@ -202,12 +217,14 @@ function saveHash() {
 }
 function practiceSeed() { var c = 'abcdefghjkmnpqrstuvwxyz23456789', s = ''; for (var i = 0; i < 6; i++) s += c[Math.floor(Math.random() * c.length)]; return s; }
 function isPracticeSeed(s) { return /^[a-z0-9]{6}$/.test(s || '') && !Q.lock && !Q.per; }
+function canSee() { return isPracticeSeed(Q.s) || instructor || demo; }   // answers, Check, condensed views
 
 /* ================= instructor key (hash only; key itself not in source) ================= */
 var instructor = false;
 async function tryKey(k) { try { if (k && await sha256(k.trim()) === KEY_HASH) { localStorage.setItem('scc_key', k.trim()); instructor = true; return true; } } catch (e) {} return false; }
 
 /* ================= app state ================= */
+var demo = false, demoBad = false, speed = 1, pressing = false, pressTimers = [];
 var G, TRUE, REACH, ops = [], states = [], view = 0, selected = new Set(), lastT = Date.now(), showAns = false, condMode = null, playTimer = null, playback = false;
 var PALETTE = SCC.PALETTE, gColor = SCC.gColor, gName = SCC.gName, textOn = SCC.textOn;
 function cur() { return states[view]; }
@@ -215,7 +232,11 @@ function graphSeed() { return SCC.graphSeedOf(Q); }
 
 function load() {
   Q = readHash();
-  playback = Q.p === '1';
+  /* demo links play a correct answer that the page computes itself */
+  demo = Q.demo === '1'; demoBad = demo && !SCC.demoOk(Q);
+  if (demoBad) demo = false;
+  delete Q.demo; delete Q.dz;
+  playback = Q.p === '1' || demo;
   restored = false;
   if (!playback && (Q.lock || Q.per) && !Q.a && !Q.name && !Q.r) {
     var saved = null; try { saved = localStorage.getItem(workKey(Object.assign({}, Q, { n: String(Math.max(3, Math.min(16, parseInt(Q.n, 10) || 8))) }))); } catch (e) {}
@@ -231,20 +252,24 @@ function load() {
   sealBad = !sealOk(Q);
   sealDropped = false;
   if (sealBad && !playback && Q.a) { delete Q.a; sealDropped = true; }   // refuse hand-typed answers (else the page would re-seal them)
-  ops = decodeOps(Q.a, n);
+  ops = demo ? SCC.demoRun(TRUE) : decodeOps(Q.a, n);
   states = replay(n, ops);
-  view = states.length - 1;
+  view = demo ? 0 : states.length - 1;
   // Time the next step from the previous one even across a reload: start + recorded gaps.
   var sumDt = ops.reduce(function (t, o) { return t + o.dt; }, 0), t0ms = Q.t0 ? parseInt(Q.t0, 36) : NaN;
   lastT = !isNaN(t0ms) && t0ms + sumDt * 1000 <= Date.now() ? t0ms + sumDt * 1000 : Date.now();
   selected.clear(); showAns = false; condMode = null; stopPlay();
+  $('submitBox').hidden = true; $('linkArea').hidden = true;
   document.body.classList.toggle('pb', playback);
+  document.body.classList.toggle('demo', demo);
   if (!playback) saveHash();
   setupChrome();
   renderAll();
   document.getElementById('feedback').innerHTML = '';
   if (restored) document.getElementById('feedback').innerHTML = '<div class="fb info">Restored the saved work for <b>' + esc(Q.name) + '</b> on this computer. Not you? <button id="freshBtn">Start fresh</button></div>';
   if (sealDropped) document.getElementById('feedback').innerHTML = '<div class="fb bad">The answers in this link were edited by hand, so they were not loaded. Start from an empty answer.</div>';
+  if (demoBad) document.getElementById('feedback').innerHTML = '<div class="fb bad">This demo link is not valid (it was edited, or it points at an exam graph), so here is the exercise instead.</div>';
+  if (demo) { setNarr(); setTimeout(function () { if (demo && !playTimer && view === 0) $('pbPlay').click(); }, 1200); }
 }
 var sealBad = false, sealDropped = false, restored = false;
 document.addEventListener('click', function (ev) {
@@ -259,9 +284,9 @@ function setupChrome() {
   // no instructor link while a student is answering an exam (playback and practice keep it)
   document.getElementById('keyLink').parentNode.style.display = exam && !playback && !instructor ? 'none' : '';
   document.getElementById('practiceBar').style.display = exam ? 'none' : '';
-  document.getElementById('checkBtn').style.display = isPracticeSeed(Q.s) || instructor ? '' : 'none';
-  document.getElementById('showAnsBtn').style.display = isPracticeSeed(Q.s) || instructor ? '' : 'none';
-  document.getElementById('viewBar').style.display = isPracticeSeed(Q.s) || instructor ? '' : 'none';   // it reveals errors, so gated like Check
+  document.getElementById('checkBtn').style.display = canSee() ? '' : 'none';
+  document.getElementById('showAnsBtn').style.display = canSee() ? '' : 'none';
+  document.getElementById('viewBar').style.display = canSee() ? '' : 'none';   // it reveals errors, so gated like Check
   var sel = document.getElementById('sizeSel'); sel.innerHTML = '';
   for (var k = 5; k <= 12; k++) { var o = document.createElement('option'); o.value = k; o.textContent = k; if (String(k) === Q.n) o.selected = true; sel.appendChild(o); }
   if (document.activeElement !== $('nameInput')) $('nameInput').value = Q.name || '';
@@ -273,9 +298,14 @@ function setupChrome() {
   if (exam) meta.push('exam mode');
   if (instructor) meta.push('instructor view');
   document.getElementById('meta').innerHTML = meta.join(' · ');
-  document.getElementById('pbGrade').style.display = (isPracticeSeed(Q.s) || instructor) ? '' : 'none';
+  document.getElementById('pbGrade').style.display = canSee() ? '' : 'none';
   document.getElementById('pbContinue').style.display = exam ? 'none' : '';
-  if (playback) {
+  $('demoBtn').style.display = canSee() && !playback ? '' : 'none';
+  if (demo) {
+    document.getElementById('pbBanner').innerHTML = '<div style="font-size:1.35rem;font-weight:700;margin-bottom:.2rem">Demo: a correct answer</div>' +
+      'Each strongly connected component is found by hand: start at the lowest unassigned vertex and collect every vertex it can reach that can also reach it back. The circle shows each click. Pause, step with ◀ ▶, or drag the slider at any time.';
+    document.title = 'SCC demo';
+  } else if (playback) {
     var when = Q.at ? new Date(parseInt(Q.at, 36)) : null;
     document.getElementById('pbBanner').innerHTML =
       '<div style="font-size:1.35rem;font-weight:700;margin-bottom:.2rem">' + (Q.name ? esc(Q.name) : '<i style="color:var(--bad)">(no name given)</i>') + '</div>' +
@@ -284,7 +314,7 @@ function setupChrome() {
       (!Q.lock ? '<div class="fb info" style="margin:.5rem 0 0">Practice-mode link (no <code>lock=1</code>): not taken from an exam link.</div>' : '') +
       (sealBad ? '<div class="fb bad" style="margin:.5rem 0 0"><b>⚠ This link was edited after it was created.</b> Its steps, times and answer may not be what the student actually did in the page.</div>' : '');
     document.title = (Q.name || 'No name') + ' · SCC answer';
-  }
+  } else document.title = 'Strongly Connected Components';
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
@@ -359,7 +389,7 @@ function renderPanel() {
       (playback ? '' : '<button data-act="here" data-g="' + g + '" title="Move the selected vertices into this group">Move selected here</button><button data-act="dissolve" data-g="' + g + '" title="Send these vertices back to Unassigned">✕</button>') +
       '</h3><div class="chips">' + mem.map(chip).join('') + '</div></div>';
   });
-  if (!playback) h += '<div class="newzone" data-drop="new">＋ New group' + (selected.size ? ' from selected {' + Array.from(selected).sort(num).join(', ') + '}' : ' (select vertices or drop them here)') + '</div>';
+  h += '<div class="newzone" data-drop="new">＋ New group' + (selected.size ? ' from selected {' + Array.from(selected).sort(num).join(', ') + '}' : ' (select vertices or drop them here)') + '</div>';
   document.getElementById('panel').innerHTML = h;
   document.getElementById('undoBtn').disabled = !canUndo();
   document.getElementById('clearSelBtn').disabled = !selected.size;
@@ -387,6 +417,7 @@ function renderPlayback() {
   var c = log.querySelector('li.cur'); if (c) { var top = c.offsetTop - log.offsetTop; if (top < log.scrollTop || top > log.scrollTop + log.clientHeight - 30) log.scrollTop = top - 60; }
   document.getElementById('pbPrev').disabled = document.getElementById('pbFirst').disabled = view === 0;
   document.getElementById('pbNext').disabled = document.getElementById('pbLast').disabled = view === ops.length;
+  if (!pressing) setNarr();
 }
 function describe(o, before, after) {
   var ids = o.ids ? '{' + o.ids.join(', ') + '}' : '';
@@ -414,7 +445,7 @@ function grade(s) {
 function showGrade(s) {
   var r = grade(s), h = '<div class="fb ' + (r.perfect ? 'ok' : 'info') + '"><b>' + (r.perfect ? 'All correct! ' : '') + r.correct + ' of ' + r.total + '</b> SCCs identified exactly.</div>';
   r.items.forEach(function (it) { h += '<div class="fb ' + it[0] + '">' + it[1] + '</div>'; });
-  if (instructor || (playback && isPracticeSeed(Q.s))) h += '<div class="fb info">Answer key: ' + TRUE.map(function (c) { return '{' + c.join(', ') + '}'; }).join('  ') + '</div>';
+  if (instructor || demo || (playback && isPracticeSeed(Q.s))) h += '<div class="fb info">Answer key: ' + TRUE.map(function (c) { return '{' + c.join(', ') + '}'; }).join('  ') + '</div>';
   document.getElementById('feedback').innerHTML = h;
 }
 
@@ -549,22 +580,99 @@ $('openLinkBtn').onclick = function () { window.open($('submitLink').value, '_bl
 
 /* playback controls */
 function step(d) { stopPlay(); view = Math.max(0, Math.min(ops.length, view + d)); renderAll(); }
-function stopPlay() { if (playTimer) { clearInterval(playTimer); playTimer = null; } $('pbPlay').textContent = '▶ Play'; }
+function stopPlay() {
+  if (playTimer) { clearTimeout(playTimer); playTimer = null; }
+  pressTimers.forEach(clearTimeout); pressTimers = [];
+  if (pressing) { pressing = false; if (playback) selected.clear(); }
+  hideCursor(); $('pbPlay').textContent = '▶ Play';
+}
+
+/* ---- showing each step as the clicks that made it: the pointer selects each
+   vertex (it lights up as selected), then clicks the target (New group, or
+   the group the vertices move into); then the step lands ---- */
+function clearPress() { document.querySelectorAll('.press').forEach(function (e) { e.classList.remove('press'); }); }
+function hideCursor() { var c = $('cursor'); c.style.display = 'none'; c.classList.remove('click'); clearPress(); }
+function pointAt(el) {
+  clearPress(); if (!el) return;
+  el.classList.add('press');
+  var c = $('cursor'), r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  if (c.style.display !== 'block') { c.style.transition = 'none'; c.style.left = x + 'px'; c.style.top = y + 'px'; c.style.display = 'block'; void c.offsetWidth; c.style.transition = ''; }
+  c.classList.remove('click'); c.style.left = x + 'px'; c.style.top = y + 'px'; void c.offsetWidth; c.classList.add('click');
+}
+function beatMs() { return 520 / speed; }
+function restMs() { return 900 / speed; }
+function pressBeats(o) {
+  var beats = [];
+  if (o.op === 'n' || o.op === 'm') o.ids.forEach(function (v) { beats.push({ sel: v }); });
+  if (o.op === 'n') beats.push({ el: function () { return panel.querySelector('.newzone'); } });
+  else if (o.op === 'm' || o.op === 'd') beats.push({ el: function () { return panel.querySelector(o.g < 0 ? '.zone[data-drop="-1"]' : '.zone[data-g="' + o.g + '"]'); } });
+  return beats;
+}
+/* one step forward, shown click by click; then() runs after it lands */
+function pressStep(then) {
+  if (view >= ops.length) { if (then) then(); return; }
+  var o = ops[view], beats = pressBeats(o), i = 0;
+  pressing = true; selected.clear(); renderAll(); setNarr(view);
+  function next() {
+    if (i < beats.length) {
+      var b = beats[i++];
+      if (b.sel !== undefined) { selected.add(b.sel); renderAll(); pointAt(svg.querySelector('.node[data-v="' + b.sel + '"]')); }
+      else pointAt(b.el());
+      pressTimers.push(setTimeout(next, beatMs()));
+      return;
+    }
+    view++; pressing = false; selected.clear(); clearPress(); renderAll(); setNarr(view - 1);
+    if (then) then();
+  }
+  next();
+}
+function playLoop() {
+  if (view >= ops.length) { stopPlay(); setNarr(); return; }
+  pressStep(function () { playTimer = setTimeout(playLoop, restMs()); });
+}
+$('pbSpeed').onchange = function () { speed = +this.value || 1; };
+window.addEventListener('scroll', function () { if (!pressing) hideCursor(); }, { passive: true });
+
+/* demo narration: why this group is one SCC */
+function narrate(i) {
+  var o = ops[i], c = o.ids, v = c[0], k = i + 1;
+  var before = states[i], un = []; for (var u = 0; u < G.n; u++) if (before.assign[u] < 0 && u !== v) un.push(u);
+  var oneWay = un.filter(function (w) { return REACH[v][w] && !REACH[w][v]; })[0], otherWay = un.filter(function (w) { return !REACH[v][w] && REACH[w][v]; })[0];
+  var why = oneWay !== undefined ? ' Not ' + oneWay + ': ' + v + ' reaches it, but it can\'t get back to ' + v + '.'
+          : otherWay !== undefined ? ' Not ' + otherWay + ': it reaches ' + v + ', but ' + v + ' can\'t reach it.' : '';
+  var head = 'Group ' + gName(i) + ': start at <b>' + v + '</b>, the lowest unassigned vertex. ';
+  if (c.length === 1) return head + v + ' is in no cycle: nothing it reaches can get back to it, so <b>{' + v + '}</b> is an SCC by itself.' + why;
+  return head + v + ' reaches ' + c.slice(1).join(', ') + ', and each of them reaches ' + v + ' back, so <b>{' + c.join(', ') + '}</b> is one SCC.' + why;
+}
+function setNarr(i) {
+  if (!demo) return;
+  if (i === undefined) i = view - 1;
+  $('narr').innerHTML = i < 0 ? 'Press <b>▶ Play</b> to watch a correct answer, or step through it with ▶.' :
+    narrate(i) + (view >= ops.length && i === ops.length - 1 ? ' <b>All ' + ops.length + ' SCCs found.</b> <span class="meta">Try <i>Condense my groups</i> above the graph: the groups form a DAG.</span>' : '');
+}
 $('pbFirst').onclick = function () { stopPlay(); view = 0; renderAll(); };
 $('pbLast').onclick = function () { stopPlay(); view = ops.length; renderAll(); };
 $('pbPrev').onclick = function () { step(-1); };
-$('pbNext').onclick = function () { step(1); };
+$('pbNext').onclick = function () { stopPlay(); pressStep(); };
 $('pbRange').oninput = function () { stopPlay(); view = +this.value; renderAll(); };
 $('steplog').onclick = function (ev) { var li = ev.target.closest('li'); if (li) { stopPlay(); view = +li.getAttribute('data-k'); renderAll(); } };
 $('pbPlay').onclick = function () {
-  if (playTimer) { stopPlay(); return; }
+  if (playTimer || pressing) { stopPlay(); renderAll(); setNarr(); return; }
   if (view >= ops.length) view = 0;
-  this.textContent = '⏸ Pause'; renderAll();
-  playTimer = setInterval(function () { if (view >= ops.length) { stopPlay(); return; } view++; renderAll(); }, 700);
+  this.textContent = '⏸ Pause';
+  playTimer = setTimeout(playLoop, 150);
+};
+/* demo link for the graph on screen (practice graphs, or the instructor) */
+$('demoBtn').onclick = function () {
+  var a = SCC.demoLink(location.href.split('#')[0], Q.s, Q.n);
+  document.getElementById('feedback').innerHTML = '<div class="fb info"><b>Demo link</b> for this graph: it plays a correct answer with each click shown and explained. Anyone with the link sees the answer, so use it for teaching, not for graded graphs.' +
+    '<textarea rows="2" readonly style="width:100%;margin-top:.4rem;font:.8rem ui-monospace,Menlo,monospace">' + esc(a) + '</textarea>' +
+    '<div style="margin-top:.3rem"><a href="' + esc(a) + '" target="_blank" rel="noopener">Open the demo</a></div></div>';
 };
 $('pbGrade').onclick = function () { showGrade(cur()); };
 $('pbContinue').onclick = function () {
   Q.a = encodeOps(ops.slice(0, view)); delete Q.p; delete Q.at;
+  if (demo) Q.t0 = Date.now().toString(36);
   location.hash = buildHash();
 };
 

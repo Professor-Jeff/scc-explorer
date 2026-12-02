@@ -348,9 +348,33 @@ function analyze(link) {
            total: q.t0 && q.at ? Math.max(0, Math.round((parseInt(q.at, 36) - parseInt(q.t0, 36)) / 1000)) : null };
 }
 
+/* ================= demo links =================
+   #demo=1&s=<seed>&n=<n>[&dz=<seal>] plays a correct answer that the page
+   computes itself: one new group per true SCC, taken in order of each SCC's
+   lowest vertex (the hand method: start at the lowest unassigned vertex and
+   collect everything it reaches that also reaches it back). Demo links show
+   the answer, so off practice seeds they need the dz seal, which the page
+   writes only for the instructor (or on practice graphs), and they are
+   refused with lock/per. Honest-people-honest, like z.                     */
+function demoRun(TRUE) { return TRUE.map(function (c) { return { op: 'n', ids: c.slice(), dt: 4 }; }); }
+var DEMO_FIELDS = ['demo', 's', 'n'];
+var _dk = [57, 56, 41, 41, 61, 63, 62, 44, 62, 36, 41, 46, 62, 35, 57, 56, 47, 61, 59, 62].map(function (c) { return String.fromCharCode(c ^ 0x5a); }).join('');
+function demoSeal(q) {
+  var str = DEMO_FIELDS.map(function (k) { return k + '=' + (q[k] == null ? '' : String(q[k])); }).join('&');
+  var a = hashStr(_dk + '|' + str), b = hashStr(str + '|' + _dk + '|' + a);
+  return a.toString(36).padStart(7, '0') + b.toString(36).padStart(7, '0');
+}
+function demoLink(base, s, n) { var q = { demo: '1', s: s, n: String(n) }; return base + '#demo=1&s=' + encodeURIComponent(s) + '&n=' + q.n + '&dz=' + demoSeal(q); }
+function demoOk(q) {
+  if (q.lock || q.per) return false;                      // never an exam graph
+  if (/^[a-z0-9]{6}$/.test(q.s || '')) return true;       // practice seed
+  return q.dz === demoSeal(q);
+}
+
 root.SCC = { hashStr: hashStr, mulberry32: mulberry32, shuffle: shuffle, generate: generate, sccs: sccs, reach: reach,
   emptyState: emptyState, applyOp: applyOp, replay: replay, encodeOps: encodeOps, decodeOps: decodeOps,
   readHash: readHash, clampN: clampN, graphSeedOf: graphSeedOf, SEALED: SEALED, seal: seal, sealOk: sealOk,
   toDate: toDate, PALETTE: PALETTE, gColor: gColor, gName: gName, textOn: textOn,
-  trueParts: trueParts, groupParts: groupParts, condensedSVG: condensedSVG, groupsCaption: groupsCaption, KEY_HASH: KEY_HASH, sha256: sha256, gradeState: gradeState, analyze: analyze };
+  trueParts: trueParts, groupParts: groupParts, condensedSVG: condensedSVG, groupsCaption: groupsCaption, KEY_HASH: KEY_HASH, sha256: sha256, gradeState: gradeState, analyze: analyze,
+  demoRun: demoRun, demoLink: demoLink, demoOk: demoOk };
 })(typeof window !== 'undefined' ? window : global);
