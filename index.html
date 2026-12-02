@@ -105,6 +105,7 @@
       <button id="newGraphBtn">New graph</button>
       <span class="grow"></span>
       <button id="showAnsBtn" title="Color the graph by its true SCCs">Show answer</button>
+      <button id="condBtn" title="Collapse each SCC into one node: the condensation is always a DAG" style="display:none">Condensed graph</button>
     </div>
     <svg id="graph" viewBox="0 0 600 520" aria-label="Directed graph"></svg>
     <p class="hint editonly">Click vertices to select them (here or in the panel), then make a group from the selection. Drag chips between groups. You can also drag vertices in the picture to untangle it.</p>
@@ -203,7 +204,7 @@ var instructor = false;
 async function tryKey(k) { try { if (k && await sha256(k.trim()) === KEY_HASH) { localStorage.setItem('scc_key', k.trim()); instructor = true; return true; } } catch (e) {} return false; }
 
 /* ================= app state ================= */
-var G, TRUE, REACH, ops = [], states = [], view = 0, selected = new Set(), lastT = Date.now(), showAns = false, playTimer = null, playback = false;
+var G, TRUE, REACH, ops = [], states = [], view = 0, selected = new Set(), lastT = Date.now(), showAns = false, condensed = false, playTimer = null, playback = false;
 var PALETTE = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#76b7b2', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#86bcb6', '#d37295', '#8cd17d', '#a0cbe8', '#ffbe7d'];
 function gColor(g) { return PALETTE[g % PALETTE.length]; }
 function gName(g) { var s = '', x = g; do { s = String.fromCharCode(65 + x % 26) + s; x = Math.floor(x / 26) - 1; } while (x >= 0); return s; }
@@ -235,7 +236,7 @@ function load() {
   // Time the next step from the previous one even across a reload: start + recorded gaps.
   var sumDt = ops.reduce(function (t, o) { return t + o.dt; }, 0), t0ms = Q.t0 ? parseInt(Q.t0, 36) : NaN;
   lastT = !isNaN(t0ms) && t0ms + sumDt * 1000 <= Date.now() ? t0ms + sumDt * 1000 : Date.now();
-  selected.clear(); showAns = false; stopPlay();
+  selected.clear(); showAns = false; condensed = false; stopPlay();
   document.body.classList.toggle('pb', playback);
   if (!playback) saveHash();
   setupChrome();
@@ -309,7 +310,47 @@ function nodeFill(v) {
   var g = cur().assign[v]; return g < 0 ? '#ffffff' : gColor(g);
 }
 var hlGroup = null;
+/* Condensation: one node per true SCC (placed at its members' centroid),
+   one arrow per pair of SCCs joined by any edge. It is always a DAG.        */
+function renderCondensed() {
+  var defs = el('defs', {}, svg), mk = el('marker', { id: 'arr', viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+  el('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#59636e' }, mk);
+  var comp = new Array(G.n);
+  TRUE.forEach(function (c, ci) { c.forEach(function (v) { comp[v] = ci; }); });
+  var C = TRUE.map(function (c, ci) {
+    var x = 0, y = 0; c.forEach(function (v) { x += G.pos[v].x; y += G.pos[v].y; });
+    var label = c.length > 1 ? '{' + c.join(', ') + '}' : String(c[0]);
+    return { x: x / c.length, y: y / c.length, label: label, hw: Math.max(20, 6 + label.length * 4.8), hh: 20, fill: c.length > 1 ? PALETTE[ci % PALETTE.length] : '#ffffff' };
+  });
+  for (var it = 0; it < 60; it++) {                       // nudge apart boxes that overlap
+    for (var i = 0; i < C.length; i++) for (var j = i + 1; j < C.length; j++) {
+      var a = C[i], b = C[j], dx = b.x - a.x, dy = b.y - a.y;
+      var ox = a.hw + b.hw + 14 - Math.abs(dx), oy = a.hh + b.hh + 14 - Math.abs(dy);
+      if (ox > 0 && oy > 0) {
+        if (ox < oy) { var sx = (dx >= 0 ? 1 : -1) * ox / 2; a.x -= sx; b.x += sx; } else { var sy = (dy >= 0 ? 1 : -1) * oy / 2; a.y -= sy; b.y += sy; }
+      }
+    }
+    C.forEach(function (c) { c.x = Math.max(c.hw + 4, Math.min(600 - c.hw - 4, c.x)); c.y = Math.max(c.hh + 4, Math.min(520 - c.hh - 4, c.y)); });
+  }
+  var seen = new Set(), eg = el('g', {}, svg);
+  function edgePt(c, ux, uy, pad) { var t = Math.min(ux ? (c.hw + pad) / Math.abs(ux) : Infinity, uy ? (c.hh + pad) / Math.abs(uy) : Infinity); return { x: c.x + ux * t, y: c.y + uy * t }; }
+  G.edges.forEach(function (e) {
+    var a = comp[e[0]], b = comp[e[1]], k = a + '>' + b;
+    if (a === b || seen.has(k)) return; seen.add(k);
+    var A = C[a], B = C[b], dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+    var s = edgePt(A, ux, uy, 0), t = edgePt(B, -ux, -uy, 2);
+    el('path', { class: 'edge', d: 'M' + s.x + ',' + s.y + ' L' + t.x + ',' + t.y, 'marker-end': 'url(#arr)' }, eg);
+  });
+  C.forEach(function (c) {
+    var g = el('g', { class: 'cnode', transform: 'translate(' + c.x + ',' + c.y + ')' }, svg);
+    el('rect', { x: -c.hw, y: -c.hh, width: 2 * c.hw, height: 2 * c.hh, rx: 18, fill: c.fill, stroke: '#333', 'stroke-width': 2 }, g);
+    var tx = el('text', { fill: textOn(c.fill), 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-weight': 700, 'font-size': 15 }, g); tx.textContent = c.label;
+  });
+  var note = el('text', { x: 8, y: 512, fill: '#656d76', 'font-size': 13 }, svg);
+  note.textContent = 'Condensed graph: ' + TRUE.length + ' SCCs, ' + seen.size + ' edges between them (always a DAG)';
+}
 function renderGraph() {
+  if (showAns && condensed) { svg.innerHTML = ''; renderCondensed(); return; }
   svg.innerHTML = '';
   var defs = el('defs', {}, svg), mk = el('marker', { id: 'arr', viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
   el('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#59636e' }, mk);
@@ -352,6 +393,8 @@ function renderPanel() {
   document.getElementById('undoBtn').disabled = !canUndo();
   document.getElementById('clearSelBtn').disabled = !selected.size;
   document.getElementById('showAnsBtn').textContent = showAns ? 'Hide answer' : 'Show answer';
+  document.getElementById('condBtn').style.display = showAns ? '' : 'none';
+  document.getElementById('condBtn').textContent = condensed ? 'Original graph' : 'Condensed graph';
 }
 function renderPlayback() {
   if (!playback) return;
@@ -486,7 +529,8 @@ $('undoBtn').onclick = function () { if (canUndo()) record({ op: 'u' }); };
 $('clearSelBtn').onclick = function () { selected.clear(); renderAll(); };
 $('resetBtn').onclick = function () { if (cur().order.length && confirm('Send every vertex back to Unassigned?')) { selected.clear(); record({ op: 'r' }); } };
 $('checkBtn').onclick = function () { showGrade(cur()); };
-$('showAnsBtn').onclick = function () { showAns = !showAns; renderAll(); };
+$('showAnsBtn').onclick = function () { showAns = !showAns; if (!showAns) condensed = false; renderAll(); };
+$('condBtn').onclick = function () { condensed = !condensed; renderAll(); };
 $('newGraphBtn').onclick = function () { location.hash = '#s=' + practiceSeed() + '&n=' + $('sizeSel').value; };
 $('sizeSel').onchange = function () { location.hash = '#s=' + practiceSeed() + '&n=' + this.value; };
 document.addEventListener('keydown', function (ev) {
