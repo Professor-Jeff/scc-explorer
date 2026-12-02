@@ -188,7 +188,7 @@ function collect() {
     csvRows.slice(1).forEach(function (r) {
       var found = [];
       r.forEach(function (cell, ci) {
-        (cell.match(LINK_RE) || []).forEach(function (l) {
+        (cell.replace(/&amp;/g, '&').match(LINK_RE) || []).forEach(function (l) {
           var hm = /[#&]s=([^&\s"'<>]+)/.exec(head[ci] || '');      // the question's own link names its exam code
           found.push({ link: l, expected: hm ? decodeURIComponent(hm[1]) : '' });
         });
@@ -197,7 +197,7 @@ function collect() {
                    link: found.length ? found[found.length - 1].link : '', expected: found.length ? found[found.length - 1].expected : '', nLinks: found.length });
     });
   }
-  ($('paste').value.match(LINK_RE) || []).forEach(function (l) { items.push({ canvasName: '', canvasSubmitted: '', link: l, expected: '', nLinks: 1 }); });
+  ($('paste').value.replace(/&amp;/g, '&').match(LINK_RE) || []).forEach(function (l) { items.push({ canvasName: '', canvasSubmitted: '', link: l, expected: '', nLinks: 1 }); });
   return items;
 }
 
