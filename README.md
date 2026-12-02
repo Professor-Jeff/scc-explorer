@@ -60,3 +60,10 @@ Edit `index.html` and push to `main`. GitHub Pages redeploys within about a minu
   links; get one row per student with score, points, mistakes, time, steps
   and flags (edited, not exam, wrong code/variant, name mismatch, duplicate
   link/graph/steps, too fast, late), plus a CSV download. Nothing is uploaded.
+  Sending scores to Canvas: browsers block github.io from writing to Canvas, so
+  a bookmarklet ("SCC → Canvas", drag from section 4) does it on the quiz page
+  with the instructor's session. Tick rows in the Post column, Copy grades for
+  Canvas, open the quiz, click the bookmark, paste, Review (read-only), Post.
+  Each score goes to the essay answer containing that exact link (matched by
+  its seal) on the student's latest finished attempt, via the Quiz Submissions
+  API; already-scored answers are skipped unless overwrite is ticked.
