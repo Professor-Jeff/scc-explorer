@@ -73,6 +73,7 @@
           </select></label>
         <label>Deadline (optional; flags later submit times)
           <input type="datetime-local" id="deadline"></label>
+        <label style="display:flex;gap:.4rem;align-items:center;margin-top:1.2rem"><input type="checkbox" id="withComment" checked> Post a feedback comment with each score (no answer key)</label>
         <label>"Too fast" threshold for perfect answers (seconds)
           <input type="number" id="fast" value="60" min="0"></label>
       </div>
@@ -99,6 +100,17 @@
       </div>
       <div class="tablewrap"><table id="tbl"></table></div>
       <p class="hint">Flags: <b>edited</b> link failed its seal · <b>not exam</b> missing <code>lock=1</code>/<code>per=1</code> · <b>code</b> not one of the exam codes · <b>variant</b> link's code differs from the question the student was given · <b>name?</b> link name doesn't match the Canvas name · <b>dup link</b>/<b>same graph</b>/<b>same steps</b> shared with another row · <b>fast</b> perfect answer quicker than the threshold or with no exploration · <b>late</b> after the deadline. <b>Time</b> is start to submit; <b>*</b> marks older links without a start time (first open to last step only).</p>
+    </div>
+
+    <div class="card hide" id="sendCard">
+      <h2>4. Send scores to Canvas</h2>
+      <p class="hint" style="margin-top:0">Browsers don't let this page write to Canvas directly, so a bookmarklet does it from inside Canvas with your own login. Rows ticked in the <b>Post</b> column are sent (rows with red flags, and pasted links without a Canvas row, start unticked).</p>
+      <ol style="margin:.3rem 0 .6rem 1.1rem;padding:0;line-height:1.55">
+        <li>One time: drag this to your bookmarks bar → <a id="bmk" href="#" style="display:inline-block;padding:.2rem .6rem;border:1px solid var(--accent);border-radius:6px;font-weight:600;text-decoration:none">SCC → Canvas</a></li>
+        <li><button class="primary" id="copyGrades">Copy grades for Canvas</button> <span class="hint" id="copyGradesMsg"></span></li>
+        <li>Open the quiz in Canvas (any page of that quiz) and click the <b>SCC → Canvas</b> bookmark.</li>
+        <li>Paste, click <b>Review</b>, check the table, then <b>Post</b>. Nothing is written before you click Post; answers that already have a score are skipped unless you tick <i>overwrite</i>.</li>
+      </ol>
     </div>
   </div>
 </div>
@@ -172,7 +184,7 @@ function collect() {
   var items = [];
   if (csvRows && csvRows.length > 1) {
     var head = csvRows[0].map(function (h) { return h.trim(); }), lower = head.map(function (h) { return h.toLowerCase(); });
-    var iName = lower.indexOf('name'), iSub = lower.indexOf('submitted');
+    var iName = lower.indexOf('name'), iSub = lower.indexOf('submitted'), iId = lower.indexOf('id');
     csvRows.slice(1).forEach(function (r) {
       var found = [];
       r.forEach(function (cell, ci) {
@@ -181,7 +193,7 @@ function collect() {
           found.push({ link: l, expected: hm ? decodeURIComponent(hm[1]) : '' });
         });
       });
-      items.push({ canvasName: iName >= 0 ? r[iName] : '', canvasSubmitted: iSub >= 0 ? r[iSub] : '',
+      items.push({ canvasName: iName >= 0 ? r[iName] : '', canvasSubmitted: iSub >= 0 ? r[iSub] : '', uid: iId >= 0 ? r[iId].trim() : '',
                    link: found.length ? found[found.length - 1].link : '', expected: found.length ? found[found.length - 1].expected : '', nLinks: found.length });
     });
   }
@@ -198,7 +210,7 @@ function run() {
   var deadline = $('deadline').value ? new Date($('deadline').value) : null, fast = +$('fast').value || 0;
 
   RESULTS = items.map(function (it) {
-    var R = { canvas: it.canvasName, link: it.link, flags: [], red: false };
+    var R = { canvas: it.canvasName, uid: it.uid || '', link: it.link, flags: [], red: false };
     function flag(t, red) { R.flags.push({ t: t, red: !!red }); if (red) R.red = true; }
     if (!it.link) { R.score = 0; R.points = 0; flag('no link', true); R.mistakes = '—'; return R; }
     var A; try { A = SCC.analyze(it.link); } catch (e) { flag('unreadable', true); R.score = 0; R.points = 0; return R; }
@@ -247,14 +259,15 @@ function run() {
   dupes(function (R) { return R.A.q.per ? R.graphKey : ''; }, 'same graph');
   dupes(function (R) { return R.steps >= 3 ? R.A.q.a.replace(/(^|_)\d+/g, '$1') : ''; }, 'same steps');
 
-  $('results').classList.remove('hide');
+  RESULTS.forEach(function (R, i) { R.idx = i; R.post = !!(R.uid && R.A && !R.red); });
+  $('results').classList.remove('hide'); $('sendCard').classList.remove('hide');
   render();
 }
 
 function fmtT(s) { if (s == null) return ''; var m = Math.floor(s / 60), r = s % 60; return m + ':' + (r < 10 ? '0' : '') + r; }
 function playbackHref(R) { return R.link; }
 var COLS = [
-  ['canvas', 'Canvas name'], ['linkName', 'Name in link'], ['code', 'Code'], ['score', 'Score'], ['points', 'Points'],
+  ['post', 'Post'], ['canvas', 'Canvas name'], ['linkName', 'Name in link'], ['code', 'Code'], ['score', 'Score'], ['points', 'Points'],
   ['mistakes', 'Mistakes'], ['seconds', 'Time'], ['after', 'After last step'], ['steps', 'Steps'], ['started', 'Started'], ['submitted', 'Submitted'], ['flags', 'Flags'], ['open', '']
 ];
 function render() {
@@ -270,6 +283,7 @@ function render() {
   var h = '<thead><tr>' + COLS.map(function (c) { return '<th data-k="' + c[0] + '" class="' + (c[0] === sortKey ? 'sorted' + (sortAsc ? ' asc' : '') : '') + '">' + c[1] + '</th>'; }).join('') + '</tr></thead><tbody>';
   rows.forEach(function (R) {
     h += '<tr class="' + (R.red ? 'bad' : R.flags.length ? 'flagged' : '') + '">' +
+      '<td>' + (R.uid && R.A ? '<input type="checkbox" class="postcb" data-i="' + R.idx + '"' + (R.post ? ' checked' : '') + '>' : '') + '</td>' +
       '<td>' + esc(R.canvas) + '</td><td>' + esc(R.linkName) + '</td><td>' + esc(R.code) + '</td>' +
       '<td class="num score' + (R.perfect ? ' full' : '') + '">' + (R.total ? R.correct + '/' + R.total : '') + '</td>' +
       '<td class="num">' + (R.points != null ? R.points : '') + '</td>' +
@@ -287,12 +301,113 @@ function render() {
   $('summary').innerHTML = '<span><b>' + RESULTS.length + '</b> rows</span><span><b>' + graded.length + '</b> graded</span><span><b>' + perfect + '</b> perfect</span>' +
     '<span>mean <b>' + Math.round(mean * 100) + '%</b></span><span><b>' + RESULTS.filter(function (R) { return R.flags.length; }).length + '</b> with flags</span>';
 }
+$('tbl').addEventListener('change', function (e) { if (e.target.classList.contains('postcb')) RESULTS[+e.target.dataset.i].post = e.target.checked; });
 $('tbl').addEventListener('click', function (e) {
   var th = e.target.closest('th'); if (!th || !th.dataset.k || th.dataset.k === 'open') return;
+  if (th.dataset.k === 'post') return;
   if (sortKey === th.dataset.k) sortAsc = !sortAsc; else { sortKey = th.dataset.k; sortAsc = true; }
   render();
 });
 $('onlyFlagged').onchange = render;
+/* ---------- Canvas hand-off ---------- */
+function feedback(R) {
+  var pts = R.points, of = +$('pts').value || 0;
+  return 'SCC Explorer: ' + R.correct + ' of ' + R.total + ' SCCs exactly right (' + pts + '/' + of + ').' + (R.mistakes && R.mistakes !== '—' ? ' ' + R.mistakes + '.' : '');
+}
+$('copyGrades').onclick = async function () {
+  var rows = RESULTS.filter(function (R) { return R.post && R.uid && R.A; }).map(function (R) {
+    return { uid: R.uid, name: R.canvas, z: R.A.q.z || '', score: R.points, comment: $('withComment').checked ? feedback(R) : '' };
+  });
+  if (!rows.length) { $('copyGradesMsg').textContent = 'No rows ticked to post.'; return; }
+  var payload = JSON.stringify({ tool: 'scc-grader', v: 1, of: +$('pts').value || 0, rows: rows });
+  try { await navigator.clipboard.writeText(payload); $('copyGradesMsg').textContent = 'Copied ' + rows.length + ' score' + (rows.length > 1 ? 's' : '') + '. Now click the bookmark on the quiz in Canvas.'; }
+  catch (e) { $('copyGradesMsg').textContent = 'Could not copy automatically.'; prompt('Copy this:', payload); }
+};
+/* Runs on the Canvas quiz page (same origin, your session). Review is read-only;
+   Post writes question scores/comments through the Quiz Submissions API. */
+function canvasPoster() {
+  var old = document.getElementById('sccPost'); if (old) old.remove();
+  var m = location.pathname.match(/\/courses\/(\d+)\/quizzes\/(\d+)/);
+  var box = document.createElement('div'); box.id = 'sccPost';
+  box.style.cssText = 'position:fixed;top:12px;right:12px;z-index:99999;width:min(760px,96vw);max-height:90vh;overflow:auto;background:#fff;border:2px solid #2563eb;border-radius:10px;padding:12px;font:14px system-ui,sans-serif;color:#1f2328;box-shadow:0 8px 30px rgba(0,0,0,.25)';
+  box.innerHTML = '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:16px;flex:1">SCC grades → Canvas</b><button data-x="close">✕</button></div>' +
+    (m ? '<p style="margin:6px 0">Paste the grades copied from the SCC grader:</p><textarea style="width:100%;height:70px;font:12px monospace"></textarea>' +
+      '<div style="margin:6px 0;display:flex;gap:10px;align-items:center"><button data-x="review" style="background:#2563eb;color:#fff;border:0;border-radius:6px;padding:5px 12px">Review</button>' +
+      '<label><input type="checkbox" data-x="ow"> overwrite answers that already have a score</label></div><div data-x="head"></div><div data-x="out"></div>'
+      : '<p style="color:#b42318">Open the quiz in Canvas first (a page under /courses/…/quizzes/…), then click the bookmark again.</p>');
+  document.body.appendChild(box);
+  box.querySelector('[data-x=close]').onclick = function () { box.remove(); };
+  if (!m) return;
+  var course = m[1], quiz = m[2], out = box.querySelector('[data-x=out]'), head = box.querySelector('[data-x=head]'), plan = [];
+  var tokc = document.cookie.split('; ').filter(function (c) { return c.indexOf('_csrf_token=') === 0; })[0];
+  var csrf = tokc ? decodeURIComponent(tokc.split('=').slice(1).join('=')) : '';
+  function h(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  async function getAll(url) {
+    var all = [];
+    while (url) {
+      var r = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+      if (!r.ok) throw new Error(r.status + ' on ' + url);
+      var j = JSON.parse((await r.text()).replace(/^while\(1\);/, ''));
+      all = all.concat(Array.isArray(j) ? j : (j.quiz_submissions || []));
+      var nx = (r.headers.get('Link') || '').split(',').filter(function (l) { return /rel="next"/.test(l); })[0];
+      url = nx ? nx.match(/<([^>]+)>/)[1] : null;
+    }
+    return all;
+  }
+  function draw() {
+    var ready = plan.filter(function (p) { return p.ok; }).length;
+    out.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:#f0f3f6"><th style="text-align:left;padding:3px">Student</th><th>Score</th><th style="text-align:left">Status</th></tr>' +
+      plan.map(function (p) { return '<tr style="border-top:1px solid #eee"><td style="padding:3px">' + h(p.name) + '</td><td style="text-align:center">' + h(p.score) + '</td><td style="color:' + (p.ok || p.done ? '#1b7f2a' : '#b42318') + '">' + h(p.status) + '</td></tr>'; }).join('') +
+      '</table><div style="margin-top:8px;display:flex;gap:10px;align-items:center"><button data-x="post" ' + (ready ? '' : 'disabled ') + 'style="background:#1b7f2a;color:#fff;border:0;border-radius:6px;padding:5px 12px">Post ' + ready + ' score' + (ready === 1 ? '' : 's') + '</button><span data-x="msg"></span></div>';
+    out.querySelector('[data-x=post]').onclick = post;
+  }
+  box.querySelector('[data-x=review]').onclick = async function () {
+    var P; try { P = JSON.parse(box.querySelector('textarea').value); if (P.tool !== 'scc-grader') throw 0; } catch (e) { out.innerHTML = '<p style="color:#b42318">That isn\'t grader output. Use “Copy grades for Canvas” in the grader.</p>'; return; }
+    head.innerHTML = ''; out.innerHTML = 'Reading the quiz…';
+    try {
+      var Qz = JSON.parse((await (await fetch('/api/v1/courses/' + course + '/quizzes/' + quiz, { headers: { Accept: 'application/json' } })).text()).replace(/^while\(1\);/, ''));
+      var qsubs = await getAll('/api/v1/courses/' + course + '/quizzes/' + quiz + '/submissions?per_page=100');
+      var subs = await getAll('/api/v1/courses/' + course + '/assignments/' + Qz.assignment_id + '/submissions?include[]=submission_history&per_page=100');
+      var ow = box.querySelector('[data-x=ow]').checked;
+      plan = P.rows.map(function (row) {
+        var p = { name: row.name, score: row.score, comment: row.comment, ok: false };
+        var qs = qsubs.filter(function (x) { return String(x.user_id) === String(row.uid); }).sort(function (a, b) { return b.attempt - a.attempt; })[0];
+        if (!qs) { p.status = 'no quiz submission'; return p; }
+        if (qs.workflow_state !== 'complete' && qs.workflow_state !== 'pending_review') { p.status = 'submission not finished (' + qs.workflow_state + ')'; return p; }
+        var sub = subs.filter(function (x) { return String(x.user_id) === String(row.uid); })[0];
+        var hist = sub && (sub.submission_history || []).filter(function (x) { return x.attempt === qs.attempt; })[0];
+        var ans = hist && (hist.submission_data || []).filter(function (d) { return d.text && row.z && d.text.indexOf('z=' + row.z) >= 0; })[0];
+        if (!ans) { p.status = 'graded link not found in this attempt\'s answers'; return p; }
+        p.qs = qs; p.qid = ans.question_id; p.prev = ans.points;
+        var scored = ans.correct !== 'undefined' && ans.correct !== undefined;   // ungraded essays report correct: "undefined"
+        if (scored && !ow) { p.status = 'already scored ' + ans.points + ' (skipped)'; return p; }
+        p.ok = true; p.status = 'ready' + (scored ? ' (replaces ' + ans.points + ')' : ''); return p;
+      });
+      head.innerHTML = '<p style="margin:4px 0"><b>' + h(Qz.title) + '</b>: scores out of ' + h(P.of) + ' per question; make sure that matches the question\'s points in this quiz.</p>';
+      draw();
+    } catch (e) { out.innerHTML = '<p style="color:#b42318">Could not read the quiz: ' + h(e.message || e) + '</p>'; }
+  };
+  async function post() {
+    var btn = out.querySelector('[data-x=post]'); btn.disabled = true;
+    var n = 0, bad = 0;
+    for (var i = 0; i < plan.length; i++) {
+      var p = plan[i]; if (!p.ok) continue;
+      var q = {}; q[p.qid] = { score: p.score }; if (p.comment) q[p.qid].comment = p.comment;
+      try {
+        var r = await fetch('/api/v1/courses/' + course + '/quizzes/' + quiz + '/submissions/' + p.qs.id, { method: 'PUT', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf },
+          body: JSON.stringify({ quiz_submissions: [{ attempt: p.qs.attempt, questions: q }] }) });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        p.ok = false; p.done = true; p.status = '✓ posted'; n++;
+      } catch (e) { p.ok = false; p.status = '✗ ' + (e.message || e); bad++; }
+    }
+    draw();
+    out.querySelector('[data-x=msg]').textContent = 'Posted ' + n + (bad ? ', ' + bad + ' failed' : '') + '. Reload SpeedGrader or the quiz to see the scores.';
+  }
+}
+$('bmk').href = 'javascript:(' + encodeURIComponent(canvasPoster.toString()) + ')()';
+$('bmk').onclick = function (e) { e.preventDefault(); alert('Drag this link to your bookmarks bar, then click it on the quiz in Canvas.'); };
+
 $('csvBtn').onclick = function () {
   var head = ['Canvas name', 'Name in link', 'Code', 'Correct', 'Total SCCs', 'Points', 'Mistakes', 'Answer key', 'Seconds', 'Seconds after last step', 'Steps', 'Started', 'Submitted', 'Flags', 'Link'];
   var lines = [head].concat(RESULTS.map(function (R) {
