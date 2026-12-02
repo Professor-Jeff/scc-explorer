@@ -51,7 +51,11 @@ Edit `index.html` and push to `main`. GitHub Pages redeploys within about a minu
 
 ## Files
 
-- `index.html`: the exercise. The name is asked for only at Submit, in an
+- `index.html`: the exercise. Views: Show answer → Condensed graph (true
+  SCCs as a DAG); Condense my groups / student's groups (each group as one
+  node; cycles between groups and groups that aren't strongly connected in
+  red; follows the playback slider; gated like Check).
+   The name is asked for only at Submit, in an
   inline box (no pop-ups).
 - `scc-core.js`: shared logic (graph generator, SCCs, step replay, seal,
   grading) used by both pages, so they always agree.

@@ -107,6 +107,10 @@
       <button id="showAnsBtn" title="Color the graph by its true SCCs">Show answer</button>
       <button id="condBtn" title="Collapse each SCC into one node: the condensation is always a DAG" style="display:none">Condensed graph</button>
     </div>
+    <div class="bar" id="viewBar" style="display:none">
+      <span class="grow"></span>
+      <button id="condGroupsBtn" title="Collapse each group into one node. A cycle between groups means those groups belong in one SCC.">Condense my groups</button>
+    </div>
     <svg id="graph" viewBox="0 0 600 520" aria-label="Directed graph"></svg>
     <p class="hint editonly">Click vertices to select them (here or in the panel), then make a group from the selection. Drag chips between groups. You can also drag vertices in the picture to untangle it.</p>
   </section>
@@ -204,7 +208,7 @@ var instructor = false;
 async function tryKey(k) { try { if (k && await sha256(k.trim()) === KEY_HASH) { localStorage.setItem('scc_key', k.trim()); instructor = true; return true; } } catch (e) {} return false; }
 
 /* ================= app state ================= */
-var G, TRUE, REACH, ops = [], states = [], view = 0, selected = new Set(), lastT = Date.now(), showAns = false, condensed = false, playTimer = null, playback = false;
+var G, TRUE, REACH, ops = [], states = [], view = 0, selected = new Set(), lastT = Date.now(), showAns = false, condMode = null, playTimer = null, playback = false;
 var PALETTE = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#76b7b2', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#86bcb6', '#d37295', '#8cd17d', '#a0cbe8', '#ffbe7d'];
 function gColor(g) { return PALETTE[g % PALETTE.length]; }
 function gName(g) { var s = '', x = g; do { s = String.fromCharCode(65 + x % 26) + s; x = Math.floor(x / 26) - 1; } while (x >= 0); return s; }
@@ -236,7 +240,7 @@ function load() {
   // Time the next step from the previous one even across a reload: start + recorded gaps.
   var sumDt = ops.reduce(function (t, o) { return t + o.dt; }, 0), t0ms = Q.t0 ? parseInt(Q.t0, 36) : NaN;
   lastT = !isNaN(t0ms) && t0ms + sumDt * 1000 <= Date.now() ? t0ms + sumDt * 1000 : Date.now();
-  selected.clear(); showAns = false; condensed = false; stopPlay();
+  selected.clear(); showAns = false; condMode = null; stopPlay();
   document.body.classList.toggle('pb', playback);
   if (!playback) saveHash();
   setupChrome();
@@ -260,6 +264,7 @@ function setupChrome() {
   document.getElementById('practiceBar').style.display = exam ? 'none' : '';
   document.getElementById('checkBtn').style.display = isPracticeSeed(Q.s) || instructor ? '' : 'none';
   document.getElementById('showAnsBtn').style.display = isPracticeSeed(Q.s) || instructor ? '' : 'none';
+  document.getElementById('viewBar').style.display = isPracticeSeed(Q.s) || instructor ? '' : 'none';   // it reveals errors, so gated like Check
   var sel = document.getElementById('sizeSel'); sel.innerHTML = '';
   for (var k = 5; k <= 12; k++) { var o = document.createElement('option'); o.value = k; o.textContent = k; if (String(k) === Q.n) o.selected = true; sel.appendChild(o); }
   if (document.activeElement !== $('nameInput')) $('nameInput').value = Q.name || '';
@@ -310,17 +315,22 @@ function nodeFill(v) {
   var g = cur().assign[v]; return g < 0 ? '#ffffff' : gColor(g);
 }
 var hlGroup = null;
-/* Condensation: one node per true SCC (placed at its members' centroid),
-   one arrow per pair of SCCs joined by any edge. It is always a DAG.        */
-function renderCondensed() {
-  var defs = el('defs', {}, svg), mk = el('marker', { id: 'arr', viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
-  el('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#59636e' }, mk);
+/* Condensed views. parts = [{ m: [vertices], label, fill, bad }]: one node
+   per part at its members' centroid, one arrow per pair of parts joined by
+   any edge. For the true SCCs this is always a DAG. For a student's groups,
+   any cycle between parts (found with the same SCC routine) means those
+   parts belong in one SCC: those nodes and arrows are drawn in red.        */
+function drawCondensed(parts, caption) {
+  var defs = el('defs', {}, svg);
+  [['arr', '#59636e'], ['arrBad', '#b42318']].forEach(function (a) {
+    var mk = el('marker', { id: a[0], viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+    el('path', { d: 'M0,0 L10,5 L0,10 z', fill: a[1] }, mk);
+  });
   var comp = new Array(G.n);
-  TRUE.forEach(function (c, ci) { c.forEach(function (v) { comp[v] = ci; }); });
-  var C = TRUE.map(function (c, ci) {
-    var x = 0, y = 0; c.forEach(function (v) { x += G.pos[v].x; y += G.pos[v].y; });
-    var label = c.length > 1 ? '{' + c.join(', ') + '}' : String(c[0]);
-    return { x: x / c.length, y: y / c.length, label: label, hw: Math.max(20, 6 + label.length * 4.8), hh: 20, fill: c.length > 1 ? PALETTE[ci % PALETTE.length] : '#ffffff' };
+  parts.forEach(function (p, pi) { p.m.forEach(function (v) { comp[v] = pi; }); });
+  var C = parts.map(function (p) {
+    var x = 0, y = 0; p.m.forEach(function (v) { x += G.pos[v].x; y += G.pos[v].y; });
+    return { x: x / p.m.length, y: y / p.m.length, hw: Math.max(20, 6 + p.label.length * 4.8), hh: 20, p: p };
   });
   for (var it = 0; it < 60; it++) {                       // nudge apart boxes that overlap
     for (var i = 0; i < C.length; i++) for (var j = i + 1; j < C.length; j++) {
@@ -330,27 +340,62 @@ function renderCondensed() {
         if (ox < oy) { var sx = (dx >= 0 ? 1 : -1) * ox / 2; a.x -= sx; b.x += sx; } else { var sy = (dy >= 0 ? 1 : -1) * oy / 2; a.y -= sy; b.y += sy; }
       }
     }
-    C.forEach(function (c) { c.x = Math.max(c.hw + 4, Math.min(600 - c.hw - 4, c.x)); c.y = Math.max(c.hh + 4, Math.min(520 - c.hh - 4, c.y)); });
+    C.forEach(function (c) { c.x = Math.max(c.hw + 4, Math.min(600 - c.hw - 4, c.x)); c.y = Math.max(c.hh + 4, Math.min(480 - c.hh - 4, c.y)); });
   }
-  var seen = new Set(), eg = el('g', {}, svg);
-  function edgePt(c, ux, uy, pad) { var t = Math.min(ux ? (c.hw + pad) / Math.abs(ux) : Infinity, uy ? (c.hh + pad) / Math.abs(uy) : Infinity); return { x: c.x + ux * t, y: c.y + uy * t }; }
-  G.edges.forEach(function (e) {
-    var a = comp[e[0]], b = comp[e[1]], k = a + '>' + b;
-    if (a === b || seen.has(k)) return; seen.add(k);
-    var A = C[a], B = C[b], dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
-    var s = edgePt(A, ux, uy, 0), t = edgePt(B, -ux, -uy, 2);
-    el('path', { class: 'edge', d: 'M' + s.x + ',' + s.y + ' L' + t.x + ',' + t.y, 'marker-end': 'url(#arr)' }, eg);
+  var pe = [], seen = new Set();
+  G.edges.forEach(function (e) { var a = comp[e[0]], b = comp[e[1]], k = a + '>' + b; if (a !== b && !seen.has(k)) { seen.add(k); pe.push([a, b]); } });
+  var cyc = SCC.sccs({ n: parts.length, edges: pe }), inCyc = new Array(parts.length).fill(-1), nCyc = 0;
+  cyc.forEach(function (c) { if (c.length > 1) { c.forEach(function (pi) { inCyc[pi] = nCyc; }); nCyc++; } });
+  var eg = el('g', {}, svg);
+  function trimTo(c, px, py, pad) {              // point on c's box border toward (px, py)
+    var ux = px - c.x, uy = py - c.y, d = Math.hypot(ux, uy) || 1; ux /= d; uy /= d;
+    var t = Math.min(ux ? (c.hw + pad) / Math.abs(ux) : Infinity, uy ? (c.hh + pad) / Math.abs(uy) : Infinity);
+    return { x: c.x + ux * t, y: c.y + uy * t };
+  }
+  pe.forEach(function (e) {
+    var A = C[e[0]], B = C[e[1]], bad = inCyc[e[0]] >= 0 && inCyc[e[0]] === inCyc[e[1]];
+    var bend = seen.has(e[1] + '>' + e[0]) ? 28 : 0, dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1;
+    var mx = (A.x + B.x) / 2 - dy / d * bend, my = (A.y + B.y) / 2 + dx / d * bend;
+    var st = trimTo(A, bend ? mx : B.x, bend ? my : B.y, 0), en = trimTo(B, bend ? mx : A.x, bend ? my : A.y, 2);
+    el('path', { class: 'edge', d: bend ? 'M' + st.x + ',' + st.y + ' Q' + mx + ',' + my + ' ' + en.x + ',' + en.y : 'M' + st.x + ',' + st.y + ' L' + en.x + ',' + en.y,
+                 'marker-end': bad ? 'url(#arrBad)' : 'url(#arr)', style: bad ? 'stroke:#b42318;stroke-width:2.6' : '' }, eg);
   });
-  C.forEach(function (c) {
+  C.forEach(function (c, ci) {
     var g = el('g', { class: 'cnode', transform: 'translate(' + c.x + ',' + c.y + ')' }, svg);
-    el('rect', { x: -c.hw, y: -c.hh, width: 2 * c.hw, height: 2 * c.hh, rx: 18, fill: c.fill, stroke: '#333', 'stroke-width': 2 }, g);
-    var tx = el('text', { fill: textOn(c.fill), 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-weight': 700, 'font-size': 15 }, g); tx.textContent = c.label;
+    var red = inCyc[ci] >= 0 || c.p.bad;
+    el('rect', { x: -c.hw, y: -c.hh, width: 2 * c.hw, height: 2 * c.hh, rx: 18, fill: c.p.fill, stroke: red ? '#b42318' : '#333', 'stroke-width': red ? 4 : 2, 'stroke-dasharray': c.p.dash ? '5 4' : '' }, g);
+    var tx = el('text', { fill: textOn(c.p.fill), 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-weight': 700, 'font-size': 15 }, g); tx.textContent = c.p.label;
+    if (c.p.bad) { var w = el('text', { y: c.hh + 14, fill: '#b42318', 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 600 }, g); w.textContent = 'not strongly connected'; }
   });
-  var note = el('text', { x: 8, y: 512, fill: '#656d76', 'font-size': 13 }, svg);
-  note.textContent = 'Condensed graph: ' + TRUE.length + ' SCCs, ' + seen.size + ' edges between them (always a DAG)';
+  var words = caption(pe.length, nCyc).split(' '), lines = [''], y0;
+  words.forEach(function (w) { if ((lines[lines.length - 1] + ' ' + w).length > 88) lines.push(w); else lines[lines.length - 1] = (lines[lines.length - 1] + ' ' + w).trim(); });
+  y0 = 514 - (lines.length - 1) * 15;
+  lines.forEach(function (ln, k) { var t = el('text', { x: 8, y: y0 + k * 15, fill: '#656d76', 'font-size': 13 }, svg); t.textContent = ln; });
+}
+function renderCondensed() {
+  drawCondensed(TRUE.map(function (c, ci) {
+    return { m: c, label: c.length > 1 ? '{' + c.join(', ') + '}' : String(c[0]), fill: c.length > 1 ? PALETTE[ci % PALETTE.length] : '#ffffff' };
+  }), function (ne) { return 'Condensed graph: ' + TRUE.length + ' SCCs, ' + ne + ' edges between them (always a DAG)'; });
+}
+function renderGroupsCondensed() {
+  var s = cur(), parts = [];
+  s.order.forEach(function (g) {
+    var m = []; for (var v = 0; v < G.n; v++) if (s.assign[v] === g) m.push(v);
+    var bad = m.some(function (u) { return m.some(function (w) { return u !== w && !REACH[u][w]; }); });
+    parts.push({ m: m, label: gName(g) + ' {' + m.join(', ') + '}', fill: gColor(g), bad: bad });
+  });
+  for (var v = 0; v < G.n; v++) if (s.assign[v] < 0) parts.push({ m: [v], label: String(v), fill: '#ffffff', dash: true });
+  var nBad = parts.filter(function (p) { return p.bad; }).length;
+  drawCondensed(parts, function (ne, nCyc) {
+    if (!nCyc && !nBad) return (playback ? 'Student' : 'Your') + ' groups condensed: no cycles between groups, and every group is strongly connected.';
+    return (playback ? 'Student' : 'Your') + ' groups condensed: ' +
+      (nCyc ? nCyc + ' red cycle' + (nCyc > 1 ? 's' : '') + ': those groups reach each other, so they can\'t be separate SCCs' : 'no cycles between groups') +
+      (nBad ? '; ' + nBad + ' group' + (nBad > 1 ? 's' : '') + ' not strongly connected (split ' + (nBad > 1 ? 'those' : 'it') + ' first: ' + (nBad > 1 ? 'they' : 'it') + ' can cause cycles too)' : '') + '.';
+  });
 }
 function renderGraph() {
-  if (showAns && condensed) { svg.innerHTML = ''; renderCondensed(); return; }
+  if (condMode === 'groups') { svg.innerHTML = ''; renderGroupsCondensed(); return; }
+  if (showAns && condMode === 'true') { svg.innerHTML = ''; renderCondensed(); return; }
   svg.innerHTML = '';
   var defs = el('defs', {}, svg), mk = el('marker', { id: 'arr', viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
   el('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#59636e' }, mk);
@@ -394,7 +439,8 @@ function renderPanel() {
   document.getElementById('clearSelBtn').disabled = !selected.size;
   document.getElementById('showAnsBtn').textContent = showAns ? 'Hide answer' : 'Show answer';
   document.getElementById('condBtn').style.display = showAns ? '' : 'none';
-  document.getElementById('condBtn').textContent = condensed ? 'Original graph' : 'Condensed graph';
+  document.getElementById('condBtn').textContent = condMode === 'true' ? 'Original graph' : 'Condensed graph';
+  document.getElementById('condGroupsBtn').textContent = condMode === 'groups' ? 'Original graph' : (playback ? 'Condense student\'s groups' : 'Condense my groups');
 }
 function renderPlayback() {
   if (!playback) return;
@@ -529,8 +575,9 @@ $('undoBtn').onclick = function () { if (canUndo()) record({ op: 'u' }); };
 $('clearSelBtn').onclick = function () { selected.clear(); renderAll(); };
 $('resetBtn').onclick = function () { if (cur().order.length && confirm('Send every vertex back to Unassigned?')) { selected.clear(); record({ op: 'r' }); } };
 $('checkBtn').onclick = function () { showGrade(cur()); };
-$('showAnsBtn').onclick = function () { showAns = !showAns; if (!showAns) condensed = false; renderAll(); };
-$('condBtn').onclick = function () { condensed = !condensed; renderAll(); };
+$('showAnsBtn').onclick = function () { showAns = !showAns; if (!showAns && condMode === 'true') condMode = null; renderAll(); };
+$('condBtn').onclick = function () { condMode = condMode === 'true' ? null : 'true'; renderAll(); };
+$('condGroupsBtn').onclick = function () { condMode = condMode === 'groups' ? null : 'groups'; renderAll(); };
 $('newGraphBtn').onclick = function () { location.hash = '#s=' + practiceSeed() + '&n=' + $('sizeSel').value; };
 $('sizeSel').onchange = function () { location.hash = '#s=' + practiceSeed() + '&n=' + this.value; };
 document.addEventListener('keydown', function (ev) {
