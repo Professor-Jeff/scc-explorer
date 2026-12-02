@@ -36,6 +36,12 @@
   td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   tr.flagged td { background: #fff8e6; }
   tr.bad td { background: #fdecea; }
+  .thumb { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: zoom-in; }
+  .thumb svg { display: block; }
+  .thumb span { font-size: .75rem; }
+  .cok { color: var(--ok); } .cbad { color: var(--bad); font-weight: 600; }
+  tr.condrow td { background: #f8fafc !important; }
+  .condbig { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; padding: .4rem; position: sticky; left: 0; width: min(620px, 92vw); }
   .flag { display: inline-block; font-size: .78rem; border-radius: 4px; padding: .05rem .35rem; margin: 0 .2rem .2rem 0; background: #fff1c2; color: #6b4e00; }
   .flag.red { background: #fbd5d0; color: var(--bad); }
   .score.full { color: var(--ok); font-weight: 700; }
@@ -99,7 +105,7 @@
         <button id="csvBtn">Download CSV</button>
       </div>
       <div class="tablewrap"><table id="tbl"></table></div>
-      <p class="hint">Flags: <b>edited</b> link failed its seal · <b>not exam</b> missing <code>lock=1</code>/<code>per=1</code> · <b>code</b> not one of the exam codes · <b>variant</b> link's code differs from the question the student was given · <b>name?</b> link name doesn't match the Canvas name · <b>dup link</b>/<b>same graph</b>/<b>same steps</b> shared with another row · <b>fast</b> perfect answer quicker than the threshold or with no exploration · <b>late</b> after the deadline. <b>Time</b> is start to submit; <b>*</b> marks older links without a start time (first open to last step only).</p>
+      <p class="hint">Flags: <b>edited</b> link failed its seal · <b>not exam</b> missing <code>lock=1</code>/<code>per=1</code> · <b>code</b> not one of the exam codes · <b>variant</b> link's code differs from the question the student was given · <b>name?</b> link name doesn't match the Canvas name · <b>dup link</b>/<b>same graph</b>/<b>same steps</b> shared with another row · <b>fast</b> perfect answer quicker than the threshold or with no exploration · <b>late</b> after the deadline. <b>Groups condensed</b> collapses each of the student's groups to one node: red cycles mean groups that can't be separate SCCs, red borders mean a group that isn't strongly connected (click a picture to enlarge). <b>Time</b> is start to submit; <b>*</b> marks older links without a start time (first open to last step only).</p>
     </div>
 
     <div class="card hide" id="sendCard">
@@ -230,6 +236,8 @@ function run() {
     if (g.unassigned.length) m.push(g.unassigned.length + ' unassigned');
     if (g.correct === g.total && !g.perfect) m.push('extra groups');
     R.mistakes = m.join('; ') || (g.perfect ? '' : '—');
+    R.condSVG = SCC.condensedSVG(A.G, SCC.groupParts(A.G, A.REACH, A.final), SCC.groupsCaption('Student'));
+    R.cond = R.condSVG.nCyc + R.condSVG.nBad;
     R.key = A.TRUE.map(function (c) { return '{' + c.join(',') + '}'; }).join(' ');
 
     if (!A.sealOk) flag('edited', true);
@@ -268,7 +276,7 @@ function fmtT(s) { if (s == null) return ''; var m = Math.floor(s / 60), r = s %
 function playbackHref(R) { return R.link; }
 var COLS = [
   ['post', 'Post'], ['canvas', 'Canvas name'], ['linkName', 'Name in link'], ['code', 'Code'], ['score', 'Score'], ['points', 'Points'],
-  ['mistakes', 'Mistakes'], ['seconds', 'Time'], ['after', 'After last step'], ['steps', 'Steps'], ['started', 'Started'], ['submitted', 'Submitted'], ['flags', 'Flags'], ['open', '']
+  ['mistakes', 'Mistakes'], ['cond', 'Groups condensed'], ['seconds', 'Time'], ['after', 'After last step'], ['steps', 'Steps'], ['started', 'Started'], ['submitted', 'Submitted'], ['flags', 'Flags'], ['open', '']
 ];
 function render() {
   var rows = RESULTS.slice();
@@ -288,6 +296,8 @@ function render() {
       '<td class="num score' + (R.perfect ? ' full' : '') + '">' + (R.total ? R.correct + '/' + R.total : '') + '</td>' +
       '<td class="num">' + (R.points != null ? R.points : '') + '</td>' +
       '<td class="mist">' + esc(R.mistakes || '') + '</td>' +
+      '<td>' + (R.condSVG ? '<button class="thumb" data-i="' + R.idx + '" title="Click to enlarge"><svg viewBox="0 0 600 520" width="132" height="114">' + R.condSVG.svg.replace(/<text x="8"[\s\S]*$/, '') + '</svg><span class="' + (R.cond ? 'cbad' : 'cok') + '">' +
+        (R.cond ? [R.condSVG.nCyc ? R.condSVG.nCyc + ' cycle' + (R.condSVG.nCyc > 1 ? 's' : '') : '', R.condSVG.nBad ? R.condSVG.nBad + ' not s.c.' : ''].filter(Boolean).join(', ') : '✓ valid') + '</span></button>' : '') + '</td>' +
       '<td class="num" title="' + (R.after != null ? 'start to submit' : 'first open to last step (older link: no start time)') + '">' + fmtT(R.seconds) + (R.A && R.after == null ? '*' : '') + '</td>' +
       '<td class="num">' + (R.after != null ? fmtT(R.after) : '') + '</td><td class="num">' + (R.steps != null ? R.steps : '') + '</td>' +
       '<td class="num">' + (R.started ? R.started.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') + '</td>' +
@@ -296,6 +306,7 @@ function render() {
       '<td>' + (R.link ? '<a href="' + esc(playbackHref(R)) + '" target="_blank" rel="noopener">Open</a>' : '') + '</td></tr>';
   });
   $('tbl').innerHTML = h + '</tbody>';
+  if (openCond != null) showCond(openCond);
   var graded = RESULTS.filter(function (R) { return R.A; }), perfect = graded.filter(function (R) { return R.perfect; }).length;
   var mean = graded.length ? graded.reduce(function (t, R) { return t + R.score; }, 0) / graded.length : 0;
   $('summary').innerHTML = '<span><b>' + RESULTS.length + '</b> rows</span><span><b>' + graded.length + '</b> graded</span><span><b>' + perfect + '</b> perfect</span>' +
@@ -309,6 +320,22 @@ $('tbl').addEventListener('click', function (e) {
   render();
 });
 $('onlyFlagged').onchange = render;
+/* enlarge a row's condensed-groups picture in a detail row under it */
+var openCond = null;
+function showCond(i) {
+  var old = document.querySelector('#tbl tr.condrow'); if (old) old.remove();
+  var btn = document.querySelector('#tbl .thumb[data-i="' + i + '"]'); if (!btn) { openCond = null; return; }
+  var R = RESULTS[i], tr = btn.closest('tr'), row = document.createElement('tr');
+  row.className = 'condrow';
+  row.innerHTML = '<td colspan="' + COLS.length + '"><div class="condbig"><svg viewBox="0 0 600 520" width="600" style="max-width:100%;height:auto">' + R.condSVG.svg + '</svg>' +
+    '<div class="hint">' + esc(R.canvas || R.linkName) + ' · answer key ' + esc(R.key) + ' · <a href="' + esc(R.link) + '" target="_blank" rel="noopener">open playback</a> · <a href="#" data-close="1">close</a></div></div></td>';
+  tr.after(row); openCond = i;
+}
+$('tbl').addEventListener('click', function (e) {
+  var b = e.target.closest('.thumb');
+  if (b) { var i = +b.dataset.i; if (openCond === i) { openCond = null; var o = document.querySelector('#tbl tr.condrow'); if (o) o.remove(); } else showCond(i); return; }
+  if (e.target.dataset && e.target.dataset.close) { e.preventDefault(); openCond = null; var r = document.querySelector('#tbl tr.condrow'); if (r) r.remove(); }
+});
 /* ---------- Canvas hand-off ---------- */
 function feedback(R) {
   var pts = R.points, of = +$('pts').value || 0;
@@ -409,9 +436,9 @@ $('bmk').href = 'javascript:(' + encodeURIComponent(canvasPoster.toString()) + '
 $('bmk').onclick = function (e) { e.preventDefault(); alert('Drag this link to your bookmarks bar, then click it on the quiz in Canvas.'); };
 
 $('csvBtn').onclick = function () {
-  var head = ['Canvas name', 'Name in link', 'Code', 'Correct', 'Total SCCs', 'Points', 'Mistakes', 'Answer key', 'Seconds', 'Seconds after last step', 'Steps', 'Started', 'Submitted', 'Flags', 'Link'];
+  var head = ['Canvas name', 'Name in link', 'Code', 'Correct', 'Total SCCs', 'Points', 'Mistakes', 'Group cycles', 'Groups not strongly connected', 'Answer key', 'Seconds', 'Seconds after last step', 'Steps', 'Started', 'Submitted', 'Flags', 'Link'];
   var lines = [head].concat(RESULTS.map(function (R) {
-    return [R.canvas, R.linkName, R.code, R.correct, R.total, R.points, R.mistakes, R.key, R.seconds, R.after, R.steps, R.started ? R.started.toISOString() : '', R.submitted ? R.submitted.toISOString() : '', R.flags.map(function (f) { return f.t; }).join('; '), R.link];
+    return [R.canvas, R.linkName, R.code, R.correct, R.total, R.points, R.mistakes, R.condSVG ? R.condSVG.nCyc : '', R.condSVG ? R.condSVG.nBad : '', R.key, R.seconds, R.after, R.steps, R.started ? R.started.toISOString() : '', R.submitted ? R.submitted.toISOString() : '', R.flags.map(function (f) { return f.t; }).join('; '), R.link];
   })).map(function (r) { return r.map(function (v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); });
   var blob = new Blob([lines.join('\n')], { type: 'text/csv' }), a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = 'scc-grades' + (csvName ? '-' + csvName.replace(/\.csv$/i, '') : '') + '.csv'; a.click();

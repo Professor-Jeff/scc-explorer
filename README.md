@@ -58,11 +58,11 @@ Edit `index.html` and push to `main`. GitHub Pages redeploys within about a minu
    The name is asked for only at Submit, in an
   inline box (no pop-ups).
 - `scc-core.js`: shared logic (graph generator, SCCs, step replay, seal,
-  grading) used by both pages, so they always agree.
+  grading, condensed-view drawing) used by both pages, so they always agree.
 - `grade.html`: batch grader (instructor key required). Drop in the Canvas
   quiz's Student Analysis CSV (Quiz Statistics → Student Analysis) or paste
   links; get one row per student with score, points, mistakes, time, steps
-  and flags (edited, not exam, wrong code/variant, name mismatch, duplicate
+  a "Groups condensed" thumbnail (click to enlarge; cycle and not-strongly-connected counts also in the CSV), and flags (edited, not exam, wrong code/variant, name mismatch, duplicate
   link/graph/steps, too fast, late), plus a CSV download. Nothing is uploaded.
   Sending scores to Canvas: browsers block github.io from writing to Canvas, so
   a bookmarklet ("SCC → Canvas", drag from section 4) does it on the quiz page

@@ -243,6 +243,100 @@ function gradeState(G, TRUE, REACH, s) {
    first opened (kept through reloads), at = when the submit link was made.  */
 function toDate(b36) { if (!b36) return null; var d = new Date(parseInt(b36, 36)); return isNaN(d) ? null : d; }
 
+
+/* ================= condensed views (shared by the exercise and the grader) =================
+   parts = [{ m: [vertices], label, fill, bad, dash }]: one node per part at its
+   members' centroid, one arrow per pair of parts joined by any edge. For the
+   true SCCs this is always a DAG. For a student's groups, any cycle between
+   parts (found with the same SCC routine) means those parts can't be separate
+   SCCs: those nodes and arrows are drawn in red, as are groups that are not
+   strongly connected (bad). Returns SVG inner markup for a 600x520 viewBox.  */
+var PALETTE = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#76b7b2', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#86bcb6', '#d37295', '#8cd17d', '#a0cbe8', '#ffbe7d'];
+function gColor(g) { return PALETTE[g % PALETTE.length]; }
+function gName(g) { var s = '', x = g; do { s = String.fromCharCode(65 + x % 26) + s; x = Math.floor(x / 26) - 1; } while (x >= 0); return s; }
+function textOn(hex) { var r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16); return (r * .299 + g * .587 + b * .114) > 150 ? '#111' : '#fff'; }
+function xesc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+function trueParts(TRUE) {
+  return TRUE.map(function (c, ci) { return { m: c, label: c.length > 1 ? '{' + c.join(', ') + '}' : String(c[0]), fill: c.length > 1 ? gColor(ci) : '#ffffff' }; });
+}
+function groupParts(G, REACH, s) {
+  var parts = [];
+  s.order.forEach(function (g) {
+    var m = []; for (var v = 0; v < G.n; v++) if (s.assign[v] === g) m.push(v);
+    var bad = m.some(function (u) { return m.some(function (w) { return u !== w && !REACH[u][w]; }); });
+    parts.push({ m: m, label: gName(g) + ' {' + m.join(', ') + '}', fill: gColor(g), bad: bad });
+  });
+  for (var v = 0; v < G.n; v++) if (s.assign[v] < 0) parts.push({ m: [v], label: String(v), fill: '#ffffff', dash: true });
+  return parts;
+}
+function condense(G, parts) {
+  var comp = new Array(G.n);
+  parts.forEach(function (p, pi) { p.m.forEach(function (v) { comp[v] = pi; }); });
+  var C = parts.map(function (p) {
+    var x = 0, y = 0; p.m.forEach(function (v) { x += G.pos[v].x; y += G.pos[v].y; });
+    return { x: x / p.m.length, y: y / p.m.length, hw: Math.max(20, 6 + p.label.length * 4.8), hh: 20, p: p };
+  });
+  for (var it = 0; it < 60; it++) {                       // nudge apart boxes that overlap
+    for (var i = 0; i < C.length; i++) for (var j = i + 1; j < C.length; j++) {
+      var a = C[i], b = C[j], dx = b.x - a.x, dy = b.y - a.y;
+      var ox = a.hw + b.hw + 14 - Math.abs(dx), oy = a.hh + b.hh + 14 - Math.abs(dy);
+      if (ox > 0 && oy > 0) {
+        if (ox < oy) { var sx = (dx >= 0 ? 1 : -1) * ox / 2; a.x -= sx; b.x += sx; } else { var sy = (dy >= 0 ? 1 : -1) * oy / 2; a.y -= sy; b.y += sy; }
+      }
+    }
+    C.forEach(function (c) { c.x = Math.max(c.hw + 4, Math.min(600 - c.hw - 4, c.x)); c.y = Math.max(c.hh + 4, Math.min(480 - c.hh - 4, c.y)); });
+  }
+  var pe = [], seen = new Set();
+  G.edges.forEach(function (e) { var a = comp[e[0]], b = comp[e[1]], k = a + '>' + b; if (a !== b && !seen.has(k)) { seen.add(k); pe.push([a, b]); } });
+  var inCyc = new Array(parts.length).fill(-1), nCyc = 0;
+  sccs({ n: parts.length, edges: pe }).forEach(function (c) { if (c.length > 1) { c.forEach(function (pi) { inCyc[pi] = nCyc; }); nCyc++; } });
+  return { C: C, pe: pe, seen: seen, inCyc: inCyc, nCyc: nCyc, nBad: parts.filter(function (p) { return p.bad; }).length };
+}
+function condensedSVG(G, parts, captionFn) {
+  var K = condense(G, parts), C = K.C, out = [];
+  out.push('<defs>' + [['arr', '#59636e'], ['arrBad', '#b42318']].map(function (a) {
+    return '<marker id="' + a[0] + '" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="' + a[1] + '"/></marker>';
+  }).join('') + '</defs>');
+  function trimTo(c, px, py, pad) {
+    var ux = px - c.x, uy = py - c.y, d = Math.hypot(ux, uy) || 1; ux /= d; uy /= d;
+    var t = Math.min(ux ? (c.hw + pad) / Math.abs(ux) : Infinity, uy ? (c.hh + pad) / Math.abs(uy) : Infinity);
+    return { x: c.x + ux * t, y: c.y + uy * t };
+  }
+  function f(n) { return Math.round(n * 10) / 10; }
+  K.pe.forEach(function (e) {
+    var A = C[e[0]], B = C[e[1]], bad = K.inCyc[e[0]] >= 0 && K.inCyc[e[0]] === K.inCyc[e[1]];
+    var bend = K.seen.has(e[1] + '>' + e[0]) ? 28 : 0, dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1;
+    var mx = (A.x + B.x) / 2 - dy / d * bend, my = (A.y + B.y) / 2 + dx / d * bend;
+    var st = trimTo(A, bend ? mx : B.x, bend ? my : B.y, 0), en = trimTo(B, bend ? mx : A.x, bend ? my : A.y, 2);
+    out.push('<path class="edge" style="fill:none;stroke:' + (bad ? '#b42318' : '#59636e') + ';stroke-width:' + (bad ? 2.6 : 1.8) + '" d="' +
+      (bend ? 'M' + f(st.x) + ',' + f(st.y) + ' Q' + f(mx) + ',' + f(my) + ' ' + f(en.x) + ',' + f(en.y) : 'M' + f(st.x) + ',' + f(st.y) + ' L' + f(en.x) + ',' + f(en.y)) +
+      '" marker-end="url(#' + (bad ? 'arrBad' : 'arr') + ')"/>');
+  });
+  C.forEach(function (c, ci) {
+    var red = K.inCyc[ci] >= 0 || c.p.bad;
+    out.push('<g class="cnode" transform="translate(' + f(c.x) + ',' + f(c.y) + ')"><rect x="' + f(-c.hw) + '" y="-20" width="' + f(2 * c.hw) + '" height="40" rx="18" fill="' + c.p.fill +
+      '" stroke="' + (red ? '#b42318' : '#333') + '" stroke-width="' + (red ? 4 : 2) + '"' + (c.p.dash ? ' stroke-dasharray="5 4"' : '') + '/>' +
+      '<text fill="' + textOn(c.p.fill) + '" text-anchor="middle" dominant-baseline="central" font-weight="700" font-size="15">' + xesc(c.p.label) + '</text>' +
+      (c.p.bad ? '<text y="34" fill="#b42318" text-anchor="middle" font-size="12" font-weight="600">not strongly connected</text>' : '') + '</g>');
+  });
+  if (captionFn) {
+    var words = captionFn(K.pe.length, K.nCyc, K.nBad).split(' '), lines = [''];
+    words.forEach(function (w) { if ((lines[lines.length - 1] + ' ' + w).length > 88) lines.push(w); else lines[lines.length - 1] = (lines[lines.length - 1] + ' ' + w).trim(); });
+    var y0 = 514 - (lines.length - 1) * 15;
+    lines.forEach(function (ln, k) { out.push('<text x="8" y="' + (y0 + k * 15) + '" fill="#656d76" font-size="13">' + xesc(ln) + '</text>'); });
+  }
+  return { svg: out.join(''), nCyc: K.nCyc, nBad: K.nBad, nEdges: K.pe.length };
+}
+function groupsCaption(who) {
+  return function (ne, nCyc, nBad) {
+    if (!nCyc && !nBad) return who + ' groups condensed: no cycles between groups, and every group is strongly connected.';
+    return who + ' groups condensed: ' +
+      (nCyc ? nCyc + ' red cycle' + (nCyc > 1 ? 's' : '') + ': those groups reach each other, so they can\'t be separate SCCs' : 'no cycles between groups') +
+      (nBad ? '; ' + nBad + ' group' + (nBad > 1 ? 's' : '') + ' not strongly connected (split ' + (nBad > 1 ? 'those' : 'it') + ' first: ' + (nBad > 1 ? 'they' : 'it') + ' can cause cycles too)' : '') + '.';
+  };
+}
+
 /* Everything about one link, for playback and the grader. */
 function analyze(link) {
   var q = readHash(link), n = clampN(q.n);
@@ -257,5 +351,6 @@ function analyze(link) {
 root.SCC = { hashStr: hashStr, mulberry32: mulberry32, shuffle: shuffle, generate: generate, sccs: sccs, reach: reach,
   emptyState: emptyState, applyOp: applyOp, replay: replay, encodeOps: encodeOps, decodeOps: decodeOps,
   readHash: readHash, clampN: clampN, graphSeedOf: graphSeedOf, SEALED: SEALED, seal: seal, sealOk: sealOk,
-  toDate: toDate, KEY_HASH: KEY_HASH, sha256: sha256, gradeState: gradeState, analyze: analyze };
+  toDate: toDate, PALETTE: PALETTE, gColor: gColor, gName: gName, textOn: textOn,
+  trueParts: trueParts, groupParts: groupParts, condensedSVG: condensedSVG, groupsCaption: groupsCaption, KEY_HASH: KEY_HASH, sha256: sha256, gradeState: gradeState, analyze: analyze };
 })(typeof window !== 'undefined' ? window : global);
