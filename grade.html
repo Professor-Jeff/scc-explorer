@@ -58,7 +58,7 @@
 
   <div class="card" id="gate">
     <h2>Instructor key</h2>
-    <div class="row"><input type="password" id="keyIn" style="flex:1" placeholder="Key"><button class="primary" id="keyBtn">Unlock</button></div>
+    <div class="row"><input type="password" id="keyIn" style="flex:1" placeholder="Key" title="The instructor key. This browser remembers it after the first time."><button class="primary" id="keyBtn" title="Check the key and open the grader.">Unlock</button></div>
     <p class="hint" id="keyMsg"></p>
   </div>
 
@@ -66,32 +66,32 @@
     <div class="card">
       <h2>1. Settings</h2>
       <div class="grid">
-        <label>Exam codes (comma-separated; ranges like <code>F26-FINAL-1..6</code>)
-          <input type="text" id="codes" value="F26-FINAL-1..6"></label>
-        <label>Vertices (<code>n</code>)
-          <input type="number" id="nExp" value="10" min="3" max="16"></label>
-        <label>Points per question
-          <input type="number" id="pts" value="10" min="0" step="0.5"></label>
-        <label>Scoring
-          <select id="rule">
+        <label title="The exam codes (s=) your exam links use. Any link with another code is flagged. F26-FINAL-1..6 means F26-FINAL-1 through F26-FINAL-6.">Exam codes (comma-separated; ranges like <code>F26-FINAL-1..6</code>)
+          <input type="text" id="codes" value="F26-FINAL-1..6" title="The exam codes (s=) your exam links use. Any link with another code is flagged. F26-FINAL-1..6 means F26-FINAL-1 through F26-FINAL-6."></label>
+        <label title="How many vertices the exam graphs have (n=). Links with a different number are flagged.">Vertices (<code>n</code>)
+          <input type="number" id="nExp" value="10" min="3" max="16" title="How many vertices the exam graphs have (n=). Links with a different number are flagged."></label>
+        <label title="What a fully correct answer is worth. Use the question's points in the Canvas quiz.">Points per question
+          <input type="number" id="pts" value="10" min="0" step="0.5" title="What a fully correct answer is worth. Use the question's points in the Canvas quiz."></label>
+        <label title="How points are given: in proportion to the SCCs found exactly, or full points only for a perfect answer.">Scoring
+          <select id="rule" title="How points are given: in proportion to the SCCs found exactly, or full points only for a perfect answer.">
             <option value="prop">Proportional: points × correct SCCs / total</option>
             <option value="all">All or nothing: full points only if perfect</option>
           </select></label>
-        <label>Deadline (optional; flags later submit times)
-          <input type="datetime-local" id="deadline"></label>
-        <label style="display:flex;gap:.4rem;align-items:center;margin-top:1.2rem"><input type="checkbox" id="withComment" checked> Post a feedback comment with each score (no answer key)</label>
-        <label>"Too fast" threshold for perfect answers (seconds)
-          <input type="number" id="fast" value="60" min="0"></label>
+        <label title="Optional. Any submission link created after this time is flagged late (the score isn't changed).">Deadline (optional; flags later submit times)
+          <input type="datetime-local" id="deadline" title="Optional. Any submission link created after this time is flagged late (the score isn't changed)."></label>
+        <label style="display:flex;gap:.4rem;align-items:center;margin-top:1.2rem" title="When scores are sent to Canvas, also add a short comment: SCCs right and the mistakes. The answer key is never included."><input type="checkbox" id="withComment" checked title="When scores are sent to Canvas, also add a short comment: SCCs right and the mistakes. The answer key is never included."> Post a feedback comment with each score (no answer key)</label>
+        <label title="A perfect answer submitted in fewer seconds than this, or with no exploring at all, is flagged fast for you to look at.">"Too fast" threshold for perfect answers (seconds)
+          <input type="number" id="fast" value="60" min="0" title="A perfect answer submitted in fewer seconds than this, or with no exploring at all, is flagged fast for you to look at."></label>
       </div>
     </div>
 
     <div class="card">
       <h2>2. Submissions</h2>
-      <div id="drop">Drop the Canvas <b>Student Analysis</b> CSV here (Quiz → Quiz Statistics → Student Analysis), or <label style="display:inline"><u style="cursor:pointer">choose a file</u><input type="file" id="file" accept=".csv,text/csv" class="hide"></label>.</div>
+      <div id="drop" title="Drop the quiz's Student Analysis CSV here (Canvas: Quiz → Quiz Statistics → Student Analysis), or click 'choose a file'.">Drop the Canvas <b>Student Analysis</b> CSV here (Quiz → Quiz Statistics → Student Analysis), or <label style="display:inline" title="Pick the Student Analysis CSV from your computer."><u style="cursor:pointer">choose a file</u><input type="file" id="file" accept=".csv,text/csv" class="hide"></label>.</div>
       <p class="hint">Or paste links (one per line; anything else on the line is ignored):</p>
-      <textarea id="paste" rows="5" placeholder="https://professor-jeff.github.io/scc-explorer/#s=F26-FINAL-4&n=10&lock=1&per=1&r=…&name=…&p=1&at=…&a=…&z=…"></textarea>
+      <textarea id="paste" rows="5" title="Or paste submission links here, one per line. Pasted links have no Canvas student attached, so they can't be sent to Canvas." placeholder="https://professor-jeff.github.io/scc-explorer/#s=F26-FINAL-4&n=10&lock=1&per=1&r=…&name=…&p=1&at=…&a=…&z=…"></textarea>
       <div class="row" style="margin-top:.5rem">
-        <button class="primary" id="gradeBtn">Grade</button>
+        <button class="primary" id="gradeBtn" title="Grade every link from the CSV and the paste box with the settings above.">Grade</button>
         <span class="hint" id="srcMsg"></span>
       </div>
     </div>
@@ -100,9 +100,9 @@
       <h2>3. Results</h2>
       <div id="summary"></div>
       <div class="row" style="margin-bottom:.6rem">
-        <label style="display:flex;gap:.35rem;align-items:center"><input type="checkbox" id="onlyFlagged"> Only rows with flags</label>
+        <label style="display:flex;gap:.35rem;align-items:center" title="Hide rows with no flags, to review only the submissions that need a look."><input type="checkbox" id="onlyFlagged" title="Hide rows with no flags, to review only the submissions that need a look."> Only rows with flags</label>
         <span style="flex:1"></span>
-        <button id="csvBtn">Download CSV</button>
+        <button id="csvBtn" title="Download every row as a CSV: names, scores, points, mistakes, answer key, timing, flags and links.">Download CSV</button>
       </div>
       <div class="tablewrap"><table id="tbl"></table></div>
       <p class="hint">Flags: <b>edited</b> link failed its seal · <b>not exam</b> missing <code>lock=1</code>/<code>per=1</code> · <b>code</b> not one of the exam codes · <b>variant</b> link's code differs from the question the student was given · <b>name?</b> link name doesn't match the Canvas name · <b>dup link</b>/<b>same graph</b>/<b>same steps</b> shared with another row · <b>fast</b> perfect answer quicker than the threshold or with no exploration · <b>late</b> after the deadline. <b>Groups condensed</b> collapses each of the student's groups to one node: red cycles mean groups that can't be separate SCCs, red borders mean a group that isn't strongly connected (click a picture to enlarge). <b>Time</b> is start to submit; <b>*</b> marks older links without a start time (first open to last step only).</p>
@@ -112,8 +112,8 @@
       <h2>4. Send scores to Canvas</h2>
       <p class="hint" style="margin-top:0">Browsers don't let this page write to Canvas directly, so a bookmarklet does it from inside Canvas with your own login. Rows ticked in the <b>Post</b> column are sent (rows with red flags, and pasted links without a Canvas row, start unticked).</p>
       <ol style="margin:.3rem 0 .6rem 1.1rem;padding:0;line-height:1.55">
-        <li>One time: drag this to your bookmarks bar → <a id="bmk" href="#" style="display:inline-block;padding:.2rem .6rem;border:1px solid var(--accent);border-radius:6px;font-weight:600;text-decoration:none">SCC → Canvas</a></li>
-        <li><button class="primary" id="copyGrades">Copy grades for Canvas</button> <span class="hint" id="copyGradesMsg"></span></li>
+        <li>One time: drag this to your bookmarks bar → <a id="bmk" href="#" title="Drag this to your bookmarks bar once. Later, click the bookmark on the quiz in Canvas to send the scores." style="display:inline-block;padding:.2rem .6rem;border:1px solid var(--accent);border-radius:6px;font-weight:600;text-decoration:none">SCC → Canvas</a></li>
+        <li><button class="primary" id="copyGrades" title="Copy the scores (and comments) of every ticked row, ready to paste into the SCC → Canvas panel.">Copy grades for Canvas</button> <span class="hint" id="copyGradesMsg"></span></li>
         <li>Open the quiz in Canvas (any page of that quiz) and click the <b>SCC → Canvas</b> bookmark.</li>
         <li>Paste, click <b>Review</b>, check the table, then <b>Post</b>. Nothing is written before you click Post; answers that already have a score are skipped unless you tick <i>overwrite</i>.</li>
       </ol>
@@ -278,6 +278,45 @@ var COLS = [
   ['post', 'Post'], ['canvas', 'Canvas name'], ['linkName', 'Name in link'], ['code', 'Code'], ['score', 'Score'], ['points', 'Points'],
   ['mistakes', 'Mistakes'], ['cond', 'Groups condensed'], ['seconds', 'Time'], ['after', 'After last step'], ['steps', 'Steps'], ['started', 'Started'], ['submitted', 'Submitted'], ['flags', 'Flags'], ['open', '']
 ];
+var COLTIPS = {
+  post: 'Tick a row to send its score to Canvas. Rows with red flags start unticked.',
+  canvas: 'The student\'s name in Canvas (from the CSV). Click any heading to sort by it.',
+  linkName: 'The name the student typed into the tool when submitting.',
+  code: 'The exam code (variant) of the student\'s graph.',
+  score: 'SCCs exactly right out of the true number of SCCs.',
+  points: 'Points from the scoring rule in Settings.',
+  mistakes: 'What is wrong: groups that mix SCCs (with a missing path), incomplete groups, unassigned vertices.',
+  cond: 'The student\'s groups collapsed to one node each: red cycles and red borders mark mistakes. Click a picture to enlarge.',
+  seconds: 'Time from first opening the question to submitting (* = older link: first open to last step).',
+  after: 'Time between the last change to the groups and submitting.',
+  steps: 'How many changes the student made (including undos).',
+  started: 'When the student first opened the question.',
+  submitted: 'When the student created the submission link.',
+  flags: 'Things to look at. Hover a flag for what it means.',
+  open: ''
+};
+function flagTip(t) {
+  var tips = [
+    [/^edited/, 'The link failed its seal: it was changed by hand after the tool created it.'],
+    [/^not a submit/, 'This is a working link, not one made with Create my submission link.'],
+    [/^not exam/, 'The link is missing exam mode (lock=1) or per-student graphs (per=1), so it may not be the exam question.'],
+    [/^code /, 'The exam code is not one of the codes in Settings.'],
+    [/^n=/, 'The graph has a different number of vertices than Settings.'],
+    [/^variant/, 'The link\'s exam code differs from the question variant this student was given in Canvas.'],
+    [/^no name/, 'The student did not put a name in the link.'],
+    [/^name\?/, 'The name in the link does not match the Canvas name.'],
+    [/links \(graded last\)/, 'More than one link was found in this student\'s answers; the last one was graded.'],
+    [/^late/, 'The submission link was created after the deadline in Settings.'],
+    [/^fast/, 'A perfect answer submitted faster than the threshold, or with no exploring at all.'],
+    [/^dup link/, 'The exact same link was submitted by another student.'],
+    [/^same graph/, 'Another student had the same per-student graph: one may have opened the other\'s link.'],
+    [/^same steps/, 'Another student made exactly the same sequence of steps.'],
+    [/^no link/, 'No SCC Explorer link was found in this student\'s answer.'],
+    [/^unreadable/, 'The link could not be read.']
+  ];
+  for (var i = 0; i < tips.length; i++) if (tips[i][0].test(t)) return tips[i][1];
+  return '';
+}
 function render() {
   var rows = RESULTS.slice();
   if ($('onlyFlagged').checked) rows = rows.filter(function (R) { return R.flags.length; });
@@ -288,22 +327,22 @@ function render() {
     var c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
     return sortAsc ? c : -c;
   });
-  var h = '<thead><tr>' + COLS.map(function (c) { return '<th data-k="' + c[0] + '" class="' + (c[0] === sortKey ? 'sorted' + (sortAsc ? ' asc' : '') : '') + '">' + c[1] + '</th>'; }).join('') + '</tr></thead><tbody>';
+  var h = '<thead><tr>' + COLS.map(function (c) { return '<th data-k="' + c[0] + '" title="' + esc(COLTIPS[c[0]] || '') + '" class="' + (c[0] === sortKey ? 'sorted' + (sortAsc ? ' asc' : '') : '') + '">' + c[1] + '</th>'; }).join('') + '</tr></thead><tbody>';
   rows.forEach(function (R) {
     h += '<tr class="' + (R.red ? 'bad' : R.flags.length ? 'flagged' : '') + '">' +
-      '<td>' + (R.uid && R.A ? '<input type="checkbox" class="postcb" data-i="' + R.idx + '"' + (R.post ? ' checked' : '') + '>' : '') + '</td>' +
+      '<td>' + (R.uid && R.A ? '<input type="checkbox" class="postcb" title="Tick to send this score to Canvas; untick to leave it out." data-i="' + R.idx + '"' + (R.post ? ' checked' : '') + '>' : '') + '</td>' +
       '<td>' + esc(R.canvas) + '</td><td>' + esc(R.linkName) + '</td><td>' + esc(R.code) + '</td>' +
       '<td class="num score' + (R.perfect ? ' full' : '') + '">' + (R.total ? R.correct + '/' + R.total : '') + '</td>' +
       '<td class="num">' + (R.points != null ? R.points : '') + '</td>' +
       '<td class="mist">' + esc(R.mistakes || '') + '</td>' +
-      '<td>' + (R.condSVG ? '<button class="thumb" data-i="' + R.idx + '" title="Click to enlarge"><svg viewBox="0 0 600 520" width="132" height="114">' + R.condSVG.svg.replace(/<text x="8"[\s\S]*$/, '') + '</svg><span class="' + (R.cond ? 'cbad' : 'cok') + '">' +
+      '<td>' + (R.condSVG ? '<button class="thumb" data-i="' + R.idx + '" title="This student\'s groups, each collapsed to one node: red cycles or red borders mark mistakes. Click to enlarge."><svg viewBox="0 0 600 520" width="132" height="114">' + R.condSVG.svg.replace(/<text x="8"[\s\S]*$/, '') + '</svg><span class="' + (R.cond ? 'cbad' : 'cok') + '">' +
         (R.cond ? [R.condSVG.nCyc ? R.condSVG.nCyc + ' cycle' + (R.condSVG.nCyc > 1 ? 's' : '') : '', R.condSVG.nBad ? R.condSVG.nBad + ' not s.c.' : ''].filter(Boolean).join(', ') : '✓ valid') + '</span></button>' : '') + '</td>' +
       '<td class="num" title="' + (R.after != null ? 'start to submit' : 'first open to last step (older link: no start time)') + '">' + fmtT(R.seconds) + (R.A && R.after == null ? '*' : '') + '</td>' +
       '<td class="num">' + (R.after != null ? fmtT(R.after) : '') + '</td><td class="num">' + (R.steps != null ? R.steps : '') + '</td>' +
       '<td class="num">' + (R.started ? R.started.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') + '</td>' +
       '<td class="num">' + (R.submitted ? R.submitted.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') + '</td>' +
-      '<td>' + R.flags.map(function (f) { return '<span class="flag' + (f.red ? ' red' : '') + '">' + esc(f.t) + '</span>'; }).join('') + '</td>' +
-      '<td>' + (R.link ? '<a href="' + esc(playbackHref(R)) + '" target="_blank" rel="noopener">Open</a>' : '') + '</td></tr>';
+      '<td>' + R.flags.map(function (f) { return '<span class="flag' + (f.red ? ' red' : '') + '" title="' + esc(flagTip(f.t)) + '">' + esc(f.t) + '</span>'; }).join('') + '</td>' +
+      '<td>' + (R.link ? '<a href="' + esc(playbackHref(R)) + '" target="_blank" rel="noopener" title="Open this submission\'s step-by-step playback in a new tab.">Open</a>' : '') + '</td></tr>';
   });
   $('tbl').innerHTML = h + '</tbody>';
   if (openCond != null) showCond(openCond);
@@ -328,7 +367,7 @@ function showCond(i) {
   var R = RESULTS[i], tr = btn.closest('tr'), row = document.createElement('tr');
   row.className = 'condrow';
   row.innerHTML = '<td colspan="' + COLS.length + '"><div class="condbig"><svg viewBox="0 0 600 520" width="600" style="max-width:100%;height:auto">' + R.condSVG.svg + '</svg>' +
-    '<div class="hint">' + esc(R.canvas || R.linkName) + ' · answer key ' + esc(R.key) + ' · <a href="' + esc(R.link) + '" target="_blank" rel="noopener">open playback</a> · <a href="#" data-close="1">close</a></div></div></td>';
+    '<div class="hint">' + esc(R.canvas || R.linkName) + ' · answer key ' + esc(R.key) + ' · <a href="' + esc(R.link) + '" target="_blank" rel="noopener" title="Open this submission\'s playback in a new tab.">open playback</a> · <a href="#" data-close="1" title="Hide this enlarged picture.">close</a></div></div></td>';
   tr.after(row); openCond = i;
 }
 $('tbl').addEventListener('click', function (e) {
@@ -357,10 +396,10 @@ function canvasPoster() {
   var m = location.pathname.match(/\/courses\/(\d+)\/quizzes\/(\d+)/);
   var box = document.createElement('div'); box.id = 'sccPost';
   box.style.cssText = 'position:fixed;top:12px;right:12px;z-index:99999;width:min(760px,96vw);max-height:90vh;overflow:auto;background:#fff;border:2px solid #2563eb;border-radius:10px;padding:12px;font:14px system-ui,sans-serif;color:#1f2328;box-shadow:0 8px 30px rgba(0,0,0,.25)';
-  box.innerHTML = '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:16px;flex:1">SCC grades → Canvas</b><button data-x="close">✕</button></div>' +
-    (m ? '<p style="margin:6px 0">Paste the grades copied from the SCC grader:</p><textarea style="width:100%;height:70px;font:12px monospace"></textarea>' +
-      '<div style="margin:6px 0;display:flex;gap:10px;align-items:center"><button data-x="review" style="background:#2563eb;color:#fff;border:0;border-radius:6px;padding:5px 12px">Review</button>' +
-      '<label><input type="checkbox" data-x="ow"> overwrite answers that already have a score</label></div><div data-x="head"></div><div data-x="out"></div>'
+  box.innerHTML = '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:16px;flex:1">SCC grades → Canvas</b><button data-x="close" title="Close this panel. Nothing is posted.">✕</button></div>' +
+    (m ? '<p style="margin:6px 0">Paste the grades copied from the SCC grader:</p><textarea title="Paste what Copy grades for Canvas copied in the grader." style="width:100%;height:70px;font:12px monospace"></textarea>' +
+      '<div style="margin:6px 0;display:flex;gap:10px;align-items:center"><button data-x="review" title="Check each score against this quiz without changing anything: finds each student\'s submission and the exact graded link." style="background:#2563eb;color:#fff;border:0;border-radius:6px;padding:5px 12px">Review</button>' +
+      '<label title="Normally answers that already have a score are skipped. Tick to replace those scores too."><input type="checkbox" data-x="ow"> overwrite answers that already have a score</label></div><div data-x="head"></div><div data-x="out"></div>'
       : '<p style="color:#b42318">Open the quiz in Canvas first (a page under /courses/…/quizzes/…), then click the bookmark again.</p>');
   document.body.appendChild(box);
   box.querySelector('[data-x=close]').onclick = function () { box.remove(); };
@@ -385,7 +424,7 @@ function canvasPoster() {
     var ready = plan.filter(function (p) { return p.ok; }).length;
     out.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:#f0f3f6"><th style="text-align:left;padding:3px">Student</th><th>Score</th><th style="text-align:left">Status</th></tr>' +
       plan.map(function (p) { return '<tr style="border-top:1px solid #eee"><td style="padding:3px">' + h(p.name) + '</td><td style="text-align:center">' + h(p.score) + '</td><td style="color:' + (p.ok || p.done ? '#1b7f2a' : '#b42318') + '">' + h(p.status) + '</td></tr>'; }).join('') +
-      '</table><div style="margin-top:8px;display:flex;gap:10px;align-items:center"><button data-x="post" ' + (ready ? '' : 'disabled ') + 'style="background:#1b7f2a;color:#fff;border:0;border-radius:6px;padding:5px 12px">Post ' + ready + ' score' + (ready === 1 ? '' : 's') + '</button><span data-x="msg"></span></div>';
+      '</table><div style="margin-top:8px;display:flex;gap:10px;align-items:center"><button data-x="post" title="Write the ready scores (and comments) to Canvas, one student at a time." ' + (ready ? '' : 'disabled ') + 'style="background:#1b7f2a;color:#fff;border:0;border-radius:6px;padding:5px 12px">Post ' + ready + ' score' + (ready === 1 ? '' : 's') + '</button><span data-x="msg"></span></div>';
     out.querySelector('[data-x=post]').onclick = post;
   }
   box.querySelector('[data-x=review]').onclick = async function () {

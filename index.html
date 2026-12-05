@@ -110,18 +110,18 @@
 <main>
   <section class="card">
     <div class="bar editonly" id="practiceBar">
-      <label>Vertices
-        <select id="sizeSel"></select>
+      <label title="How many vertices the practice graph has. Changing it makes a new random graph.">Vertices
+        <select id="sizeSel" title="How many vertices the practice graph has. Changing it makes a new random graph."></select>
       </label>
-      <button id="newGraphBtn">New graph</button>
+      <button id="newGraphBtn" title="Make a new random practice graph with this many vertices. Your current groups are cleared.">New graph</button>
       <span class="grow"></span>
-      <button id="showAnsBtn" title="Color the graph by its true SCCs">Show answer</button>
-      <button id="demoBtn" title="A link that plays a correct answer on this graph, click by click">Demo link…</button>
-      <button id="condBtn" title="Collapse each SCC into one node: the condensation is always a DAG" style="display:none">Condensed graph</button>
+      <button id="showAnsBtn" title="Color each vertex by the true SCC it belongs to (practice graphs only). Your groups are not changed.">Show answer</button>
+      <button id="demoBtn" title="Make a link that plays a correct answer on this graph, click by click, with each step explained. Anyone with the link sees the answer.">Demo link…</button>
+      <button id="condBtn" title="Draw the condensed graph: each true SCC collapsed into one node, with arrows between SCCs. It is always a DAG (no cycles)." style="display:none">Condensed graph</button>
     </div>
     <div class="bar" id="viewBar" style="display:none">
       <span class="grow"></span>
-      <button id="condGroupsBtn" title="Collapse each group into one node. A cycle between groups means those groups belong in one SCC.">Condense my groups</button>
+      <button id="condGroupsBtn" title="Collapse each of the groups into one node. A red cycle means those groups reach each other, so they can't be separate SCCs; a red border means a group whose vertices can't all reach each other.">Condense my groups</button>
     </div>
     <svg id="graph" viewBox="0 0 600 520" aria-label="Directed graph"></svg>
     <p class="hint editonly">Click vertices to select them (here or in the panel), then make a group from the selection. Drag chips between groups. You can also drag vertices in the picture to untangle it.</p>
@@ -131,53 +131,53 @@
     <div class="card" id="playback">
       <div class="banner" id="pbBanner"></div>
       <div class="scrub">
-        <button id="pbFirst" title="Start">⏮</button>
-        <button id="pbPrev" title="Back one step">◀</button>
-        <button id="pbPlay">▶ Play</button>
-        <button id="pbNext" title="Forward one step">▶</button>
-        <button id="pbLast" title="Final answer">⏭</button>
-        <input type="range" id="pbRange" min="0" max="0" value="0" aria-label="Step">
-        <label class="meta" style="margin:0">Speed <select id="pbSpeed"><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="2">Fast</option></select></label>
+        <button id="pbFirst" title="Go to the start: before the first step, with every vertex unassigned.">⏮</button>
+        <button id="pbPrev" title="Go back one step (← key).">◀</button>
+        <button id="pbPlay" title="Play the steps one after another; press again to pause.">▶ Play</button>
+        <button id="pbNext" title="Go forward one step (→ key).">▶</button>
+        <button id="pbLast" title="Go to the end: the final answer that was submitted.">⏭</button>
+        <input type="range" id="pbRange" min="0" max="0" value="0" aria-label="Step" title="Drag to jump to any step of the recording.">
+        <label class="meta" style="margin:0" title="How fast Play moves through the steps.">Speed <select id="pbSpeed" title="How fast Play moves through the steps."><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="2">Fast</option></select></label>
       </div>
       <div class="meta" id="pbInfo"></div>
       <div class="narr" id="narr" aria-live="polite"></div>
       <ul id="steplog"></ul>
       <div class="bar" style="margin-top:.6rem">
         <span class="grow"></span>
-        <button id="pbGrade" class="pbonly">Grade this answer</button>
-        <button id="pbContinue" class="pbonly">Keep working from this step</button>
+        <button id="pbGrade" class="pbonly" title="Grade the answer as shown at this step: which SCCs are exactly right, and why the others are wrong.">Grade this answer</button>
+        <button id="pbContinue" class="pbonly" title="Copy this answer up to the current step into an editable practice page, so you can keep working from here.">Keep working from this step</button>
       </div>
     </div>
 
     <div class="card">
       <div class="bar editonly">
-        <button id="undoBtn" title="Undo (⌘Z / Ctrl+Z)">↶ Undo</button>
-        <button id="clearSelBtn">Clear selection</button>
-        <button id="resetBtn">Start over</button>
+        <button id="undoBtn" title="Undo your last change to the groups (⌘Z / Ctrl+Z). Undos are recorded in your submission.">↶ Undo</button>
+        <button id="clearSelBtn" title="Deselect every selected vertex (Esc). Your groups are not changed.">Clear selection</button>
+        <button id="resetBtn" title="Send every vertex back to Unassigned and start again. Recorded in your submission; Undo brings the groups back.">Start over</button>
         <span class="grow"></span>
-        <button id="checkBtn">Check</button>
-        <button id="submitBtn" class="primary">Submit…</button>
+        <button id="checkBtn" title="Check your groups (practice graphs only): which SCCs are exactly right, and why any others are wrong.">Check</button>
+        <button id="submitBtn" class="primary" title="Open the submit box: enter your name and create the link you paste into Canvas.">Submit…</button>
       </div>
       <div id="panel"></div>
       <div id="feedback"></div>
       <div id="submitBox" hidden>
         <h3>Submit your answer</h3>
         <label for="nameInput">Your name, as it appears in Canvas</label>
-        <input type="text" id="nameInput" autocomplete="name">
+        <input type="text" id="nameInput" autocomplete="name" title="Your full name exactly as Canvas shows it. It goes into your submission link so your instructor knows whose answer it is.">
         <p class="meta">🔒 Your name stays in this browser. This page never sends it to or stores it on any server; it appears only in the submission link, which you choose to paste into Canvas.</p>
         <p id="submitWarn" class="warn"></p>
-        <button id="makeLinkBtn" class="primary">Create my submission link</button>
+        <button id="makeLinkBtn" class="primary" title="Create your submission link: it records this graph, your groups, every step you took and when, sealed against editing.">Create my submission link</button>
         <div id="linkArea" hidden>
           <p>Copy this link and paste it into your Canvas answer. It records your graph, your groups, and every step you took, so your instructor can play it back.</p>
-          <textarea id="submitLink" rows="4" readonly></textarea>
-          <div class="row"><button id="copyBtn" class="primary">Copy link</button><button id="openLinkBtn">Open playback</button></div>
+          <textarea id="submitLink" rows="4" readonly title="Your submission link. Copy it and paste it into your Canvas answer."></textarea>
+          <div class="row"><button id="copyBtn" class="primary" title="Copy the submission link to the clipboard, ready to paste into Canvas.">Copy link</button><button id="openLinkBtn" title="Open your submission in a new tab to see exactly what your instructor will see.">Open playback</button></div>
           <p class="meta" id="copyMsg"></p>
         </div>
       </div>
     </div>
   </section>
 </main>
-<footer>COMP 220 · <a href="#" id="keyLink">instructor</a></footer>
+<footer>COMP 220 · <a href="#" id="keyLink" title="Instructor only: enter the instructor key to turn on grading and answer views for any graph.">instructor</a></footer>
 <div id="ghost"></div>
 <div id="cursor" aria-hidden="true"></div>
 
@@ -266,7 +266,7 @@ function load() {
   setupChrome();
   renderAll();
   document.getElementById('feedback').innerHTML = '';
-  if (restored) document.getElementById('feedback').innerHTML = '<div class="fb info">Restored the saved work for <b>' + esc(Q.name) + '</b> on this computer. Not you? <button id="freshBtn">Start fresh</button></div>';
+  if (restored) document.getElementById('feedback').innerHTML = '<div class="fb info">Restored the saved work for <b>' + esc(Q.name) + '</b> on this computer. Not you? <button id="freshBtn" title="Not your work? Clear it from this computer and start this question with a new, empty answer.">Start fresh</button></div>';
   if (sealDropped) document.getElementById('feedback').innerHTML = '<div class="fb bad">The answers in this link were edited by hand, so they were not loaded. Start from an empty answer.</div>';
   if (demoBad) document.getElementById('feedback').innerHTML = '<div class="fb bad">This demo link is not valid (it was edited, or it points at an exam graph), so here is the exercise instead.</div>';
   if (demo) { setNarr(); setTimeout(function () { if (demo && !playTimer && view === 0) $('pbPlay').click(); }, 1200); }
@@ -371,32 +371,36 @@ function renderGraph() {
     var g = el('g', { class: cls, transform: 'translate(' + p.x + ',' + p.y + ')', 'data-v': v }, svg);
     el('circle', { r: R, fill: fill }, g);
     var tx = el('text', { fill: textOn(fill) }, g); tx.textContent = v;
+    el('title', {}, g).textContent = playback ? 'Vertex ' + v + ' (drag to move it in the picture)' : 'Vertex ' + v + ': click to select or deselect it; drag to move it in the picture';
   }
 }
 function chip(v) {
   var g = cur().assign[v], fill = g < 0 ? '#ffffff' : gColor(g);
-  return '<span class="chip' + (selected.has(v) ? ' selected' : '') + '" data-v="' + v + '" style="background:' + fill + ';color:' + textOn(fill) + '">' + v + '</span>';
+  return '<span class="chip' + (selected.has(v) ? ' selected' : '') + '" data-v="' + v + '" title="' + (playback ? 'Vertex ' + v : 'Vertex ' + v + ': click to select or deselect it; drag it (with any other selected vertices) onto a group, Unassigned or New group') + '" style="background:' + fill + ';color:' + textOn(fill) + '">' + v + '</span>';
 }
 function renderPanel() {
   var s = cur(), h = '';
   var un = []; for (var v = 0; v < G.n; v++) if (s.assign[v] < 0) un.push(v);
   h += '<div class="zone" data-drop="-1"><h3>Unassigned <span class="count">(' + un.length + ')</span><span class="sp"></span>' +
-    (playback ? '' : '<button data-act="selall">Select all</button>') + '</h3><div class="chips">' +
+    (playback ? '' : '<button data-act="selall" title="Select every vertex that is still unassigned.">Select all</button>') + '</h3><div class="chips">' +
     (un.length ? un.map(chip).join('') : '<span class="empty">Every vertex is in a group.</span>') + '</div></div>';
   s.order.forEach(function (g) {
     var mem = []; for (var v = 0; v < G.n; v++) if (s.assign[v] === g) mem.push(v);
     h += '<div class="zone group" data-drop="' + g + '" data-g="' + g + '" style="--gc:' + gColor(g) + '"><h3>Group ' + gName(g) + ' <span class="count">{' + mem.join(', ') + '}</span><span class="sp"></span>' +
-      (playback ? '' : '<button data-act="here" data-g="' + g + '" title="Move the selected vertices into this group">Move selected here</button><button data-act="dissolve" data-g="' + g + '" title="Send these vertices back to Unassigned">✕</button>') +
+      (playback ? '' : '<button data-act="here" data-g="' + g + '" title="Move every selected vertex into group ' + gName(g) + '.">Move selected here</button><button data-act="dissolve" data-g="' + g + '" title="Dissolve group ' + gName(g) + ': send its vertices back to Unassigned.">✕</button>') +
       '</h3><div class="chips">' + mem.map(chip).join('') + '</div></div>';
   });
-  h += '<div class="newzone" data-drop="new">＋ New group' + (selected.size ? ' from selected {' + Array.from(selected).sort(num).join(', ') + '}' : ' (select vertices or drop them here)') + '</div>';
+  h += '<div class="newzone" data-drop="new" title="Click to make a new group from the selected vertices, or drop chips here.">＋ New group' + (selected.size ? ' from selected {' + Array.from(selected).sort(num).join(', ') + '}' : ' (select vertices or drop them here)') + '</div>';
   document.getElementById('panel').innerHTML = h;
   document.getElementById('undoBtn').disabled = !canUndo();
   document.getElementById('clearSelBtn').disabled = !selected.size;
   document.getElementById('showAnsBtn').textContent = showAns ? 'Hide answer' : 'Show answer';
+  document.getElementById('showAnsBtn').title = showAns ? 'Go back to coloring the vertices by your own groups.' : 'Color each vertex by the true SCC it belongs to (practice graphs only). Your groups are not changed.';
   document.getElementById('condBtn').style.display = showAns ? '' : 'none';
   document.getElementById('condBtn').textContent = condMode === 'true' ? 'Original graph' : 'Condensed graph';
+  document.getElementById('condBtn').title = condMode === 'true' ? 'Go back to the original graph with every vertex.' : 'Draw the condensed graph: each true SCC collapsed into one node, with arrows between SCCs. It is always a DAG (no cycles).';
   document.getElementById('condGroupsBtn').textContent = condMode === 'groups' ? 'Original graph' : (playback ? 'Condense student\'s groups' : 'Condense my groups');
+  document.getElementById('condGroupsBtn').title = condMode === 'groups' ? 'Go back to the original graph with every vertex.' : 'Collapse each of the ' + (playback ? 'student\'s' : 'your') + ' groups into one node. A red cycle means those groups reach each other, so they can\'t be separate SCCs; a red border means a group whose vertices can\'t all reach each other.';
 }
 function renderPlayback() {
   if (!playback) return;
@@ -405,13 +409,13 @@ function renderPlayback() {
   var tot = Q.t0 && Q.at ? Math.max(0, Math.round((parseInt(Q.at, 36) - parseInt(Q.t0, 36)) / 1000)) : null;
   document.getElementById('pbInfo').textContent = 'Step ' + view + ' of ' + ops.length + ' · elapsed ' + fmtT(times[view]) + ' of ' + fmtT(times[ops.length]) +
     (tot != null ? ' · submitted at ' + fmtT(tot) + ' (' + fmtT(Math.max(0, tot - times[ops.length])) + ' after the last step)' : '');
-  var lis = '<li data-k="0" class="' + (view === 0 ? 'cur' : '') + '"><span class="t">0:00</span><span>Start: all vertices unassigned</span></li>';
+  var lis = '<li data-k="0" title="Jump to the start" class="' + (view === 0 ? 'cur' : '') + '"><span class="t">0:00</span><span>Start: all vertices unassigned</span></li>';
   var undone = [], stack = [];
   ops.forEach(function (o, i) { if (o.op === 'u') undone[i] = stack.pop(); else stack.push(i); });
   ops.forEach(function (o, i) {
     var k = i + 1, what = describe(o, states[i], states[k]);
     if (o.op === 'u' && undone[i] !== undefined) what += ' <span style="color:var(--muted)">(' + describe(ops[undone[i]], states[undone[i]], states[undone[i] + 1]) + ')</span>';
-    lis += '<li data-k="' + k + '" class="' + (k === view ? 'cur' : k > view ? 'future' : '') + '"><span class="t">' + fmtT(times[k]) + '</span><span>' + what + '</span></li>';
+    lis += '<li data-k="' + k + '" title="Jump to step ' + k + '" class="' + (k === view ? 'cur' : k > view ? 'future' : '') + '"><span class="t">' + fmtT(times[k]) + '</span><span>' + what + '</span></li>';
   });
   var log = document.getElementById('steplog'); log.innerHTML = lis;
   var c = log.querySelector('li.cur'); if (c) { var top = c.offsetTop - log.offsetTop; if (top < log.scrollTop || top > log.scrollTop + log.clientHeight - 30) log.scrollTop = top - 60; }
@@ -584,7 +588,7 @@ function stopPlay() {
   if (playTimer) { clearTimeout(playTimer); playTimer = null; }
   pressTimers.forEach(clearTimeout); pressTimers = [];
   if (pressing) { pressing = false; if (playback) selected.clear(); }
-  hideCursor(); $('pbPlay').textContent = '▶ Play';
+  hideCursor(); $('pbPlay').textContent = '▶ Play'; $('pbPlay').title = 'Play the steps one after another; press again to pause.';
 }
 
 /* ---- showing each step as the clicks that made it: the pointer selects each
@@ -659,15 +663,15 @@ $('steplog').onclick = function (ev) { var li = ev.target.closest('li'); if (li)
 $('pbPlay').onclick = function () {
   if (playTimer || pressing) { stopPlay(); renderAll(); setNarr(); return; }
   if (view >= ops.length) view = 0;
-  this.textContent = '⏸ Pause';
+  this.textContent = '⏸ Pause'; this.title = 'Pause playback at the current step.';
   playTimer = setTimeout(playLoop, 150);
 };
 /* demo link for the graph on screen (practice graphs, or the instructor) */
 $('demoBtn').onclick = function () {
   var a = SCC.demoLink(location.href.split('#')[0], Q.s, Q.n);
   document.getElementById('feedback').innerHTML = '<div class="fb info"><b>Demo link</b> for this graph: it plays a correct answer with each click shown and explained. Anyone with the link sees the answer, so use it for teaching, not for graded graphs.' +
-    '<textarea rows="2" readonly style="width:100%;margin-top:.4rem;font:.8rem ui-monospace,Menlo,monospace">' + esc(a) + '</textarea>' +
-    '<div style="margin-top:.3rem"><a href="' + esc(a) + '" target="_blank" rel="noopener">Open the demo</a></div></div>';
+    '<textarea rows="2" readonly title="The demo link. Copy it to share; it shows the answer." style="width:100%;margin-top:.4rem;font:.8rem ui-monospace,Menlo,monospace">' + esc(a) + '</textarea>' +
+    '<div style="margin-top:.3rem"><a href="' + esc(a) + '" target="_blank" rel="noopener" title="Open the demo in a new tab.">Open the demo</a></div></div>';
 };
 $('pbGrade').onclick = function () { showGrade(cur()); };
 $('pbContinue').onclick = function () {
