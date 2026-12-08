@@ -41,6 +41,10 @@ Action log: `<seconds since previous step><op><payload>` joined by `_`:
 `n3.5.7` new group, `m2:3.5` move into group 2 (`mx:` = unassign), `d2`
 dissolve group 2, `r` start over, `u` undo.
 
+Check names, under each wrong group, the move that fixes it ("💡 Perhaps
+you should move 2 out of group A?", "drag 3 into group C?", "merge group B
+into group A?"), like the dojos' practice hints.
+
 Check / Show answer / grading are offered only for practice seeds (six
 lowercase letters/digits, no `lock`/`per`). For any other seed they need the
 instructor key (footer "instructor" link); the page stores only its SHA-256.

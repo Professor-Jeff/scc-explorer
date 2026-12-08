@@ -442,9 +442,37 @@ function grade(s) {
     if (x.verdict === 'ok') items.push(['ok', '✓ ' + nm + ' is an SCC.']);
     else if (x.verdict === 'mix') items.push(['bad', '✗ ' + nm + ' mixes components: there is no path from <b>' + x.u + '</b> to <b>' + x.w + '</b>, so they cannot be in the same SCC.']);
     else items.push(['bad', '✗ ' + nm + ' is incomplete: <b>' + x.missing.join(', ') + '</b> ' + (x.missing.length > 1 ? 'are' : 'is') + ' mutually reachable with these vertices too.']);
+    var tip = fixTip(s, x); if (tip) items.push(['info', tip]);
   });
   if (r.unassigned.length) items.push(['info', 'Unassigned: {' + r.unassigned.join(', ') + '}. Every vertex belongs to some SCC (possibly by itself).']);
   return { correct: r.correct, total: r.total, perfect: r.perfect, items: items };
+}
+/* The move that fixes a wrong group, as a hint after its Check line.
+   mix: keep the group's largest piece of one SCC, move the rest out.
+   incomplete: add the missing vertices, or merge a group that holds only
+   vertices of this SCC.                                                    */
+function fixTip(s, x) {
+  function list(a) { var b = a.map(function (v) { return '<b>' + v + '</b>'; }); return b.length === 1 ? b[0] : b.slice(0, -1).join(', ') + ' and ' + b[b.length - 1]; }
+  if (x.verdict === 'mix') {
+    var pieces = TRUE.map(function (c) { return x.m.filter(function (v) { return c.indexOf(v) >= 0; }); }).filter(function (p) { return p.length; });
+    pieces.sort(function (a, b) { return b.length - a.length || a[0] - b[0]; });
+    var keep = pieces[0], out = x.m.filter(function (v) { return keep.indexOf(v) < 0; });
+    return '💡 Perhaps you should move ' + list(out) + ' out of group ' + gName(x.g) + '? ' + (out.length === 1 ? 'It cannot' : 'They cannot') + ' both reach and be reached from ' + list(keep) + '.';
+  }
+  if (x.verdict === 'incomplete') {
+    var where = {};
+    x.missing.forEach(function (v) { var g = s.assign[v]; (where[g] = where[g] || []).push(v); });
+    var merge = Object.keys(where).filter(function (g) {
+      if (+g < 0) return false;
+      var all = []; for (var v = 0; v < G.n; v++) if (s.assign[v] === +g) all.push(v);
+      return all.length === where[g].length;            // that group holds only vertices of this SCC
+    });
+    if (merge.length === Object.keys(where).length && merge.some(function (g) { return s.order.indexOf(+g) < s.order.indexOf(x.g); })) return '';   // the earlier group gets the merge tip
+    if (merge.length === Object.keys(where).length) return '💡 Perhaps you should merge group' + (merge.length > 1 ? 's ' : ' ') + merge.map(function (g) { return '<b>' + gName(+g) + '</b>'; }).join(' and ') + ' into group ' + gName(x.g) + '? Drag ' + (merge.length > 1 ? 'their' : 'its') + ' vertices over.';
+    var from = Object.keys(where).map(function (g) { return list(where[g]) + (+g < 0 ? ' (unassigned)' : ' (in group ' + gName(+g) + ')'); });
+    return '💡 Perhaps you should drag ' + from.join(' and ') + ' into group ' + gName(x.g) + '?';
+  }
+  return '';
 }
 function showGrade(s) {
   var r = grade(s), h = '<div class="fb ' + (r.perfect ? 'ok' : 'info') + '"><b>' + (r.perfect ? 'All correct! ' : '') + r.correct + ' of ' + r.total + '</b> SCCs identified exactly.</div>';
