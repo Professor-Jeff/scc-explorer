@@ -137,6 +137,8 @@ function num(a, b) { return a - b; }
          d g          dissolve group g
          r            start over
          u            undo previous op
+         e            end a self-test (test=1 links): the page shows the
+                      report; nothing changes and it cannot be undone
    Encoded as <seconds since previous><op><payload>, joined by "_":
      4n3.5.7   12m0:2   3mx:5   7d1   2r   1u                                  */
 function emptyState(n) { return { assign: new Array(n).fill(-1), order: [], next: 0 }; }
@@ -154,7 +156,8 @@ function replay(n, ops) {             // states[k] = after first k ops
   var states = [emptyState(n)], stack = [];
   ops.forEach(function (op) {
     var cur = states[states.length - 1];
-    if (op.op === 'u') { states.push(stack.length ? stack.pop() : cur); }
+    if (op.op === 'e') { states.push(cur); }
+    else if (op.op === 'u') { states.push(stack.length ? stack.pop() : cur); }
     else { stack.push(cur); states.push(applyOp(cur, op)); }
   });
   return states;
@@ -169,7 +172,7 @@ function decodeOps(str, n) {
   if (!str) return [];
   var ids = function (s) { return s.split('.').filter(Boolean).map(Number).filter(function (v) { return v >= 0 && v < n; }); };
   return str.split('_').map(function (tok) {
-    var m = /^(\d+)([nmdru])(.*)$/.exec(tok); if (!m) return null;
+    var m = /^(\d+)([nmdrue])(.*)$/.exec(tok); if (!m) return null;
     var o = { dt: +m[1], op: m[2] };
     if (o.op === 'n') o.ids = ids(m[3]);
     else if (o.op === 'm') { var q = m[3].split(':'); o.g = q[0] === 'x' ? -1 : +q[0]; o.ids = ids(q[1] || ''); }
@@ -206,7 +209,8 @@ var _k = [108,105,105,60,105,106,105,111,63,57,59,105,57,106,106,60,109,56,104,9
 function seal(q) {
   var str = SEALED.map(function (k) { return k + '=' + (q[k] === undefined || q[k] === null ? '' : String(q[k])); }).join('&') +
             (q.r ? '&r=' + q.r : '') +      // r and t0 added later; appended only when present
-            (q.t0 ? '&t0=' + q.t0 : '');    // so older links keep their valid seals
+            (q.t0 ? '&t0=' + q.t0 : '') +   // so older links keep their valid seals
+            (q.test ? '&test=' + q.test : '');   // Test me (self-test) links, same idea
   var a = hashStr(_k + '|' + str), b = hashStr(str + '|' + _k + '|' + a);
   return a.toString(36).padStart(7, '0') + b.toString(36).padStart(7, '0');
 }

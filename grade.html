@@ -105,7 +105,7 @@
         <button id="csvBtn" title="Download every row as a CSV: names, scores, points, mistakes, answer key, timing, flags and links.">Download CSV</button>
       </div>
       <div class="tablewrap"><table id="tbl"></table></div>
-      <p class="hint">Flags: <b>edited</b> link failed its seal · <b>not exam</b> missing <code>lock=1</code>/<code>per=1</code> · <b>code</b> not one of the exam codes · <b>variant</b> link's code differs from the question the student was given · <b>name?</b> link name doesn't match the Canvas name · <b>dup link</b>/<b>same graph</b>/<b>same steps</b> shared with another row · <b>fast</b> perfect answer quicker than the threshold or with no exploration · <b>late</b> after the deadline. <b>Groups condensed</b> collapses each of the student's groups to one node: red cycles mean groups that can't be separate SCCs, red borders mean a group that isn't strongly connected (click a picture to enlarge). <b>Time</b> is start to submit; <b>*</b> marks older links without a start time (first open to last step only).</p>
+      <p class="hint">Flags: <b>edited</b> link failed its seal · <b>not exam</b> missing <code>lock=1</code>/<code>per=1</code> · <b>self-test</b> made with the practice page's Test me · <b>code</b> not one of the exam codes · <b>variant</b> link's code differs from the question the student was given · <b>name?</b> link name doesn't match the Canvas name · <b>dup link</b>/<b>same graph</b>/<b>same steps</b> shared with another row · <b>fast</b> perfect answer quicker than the threshold or with no exploration · <b>late</b> after the deadline. <b>Groups condensed</b> collapses each of the student's groups to one node: red cycles mean groups that can't be separate SCCs, red borders mean a group that isn't strongly connected (click a picture to enlarge). <b>Time</b> is start to submit; <b>*</b> marks older links without a start time (first open to last step only).</p>
     </div>
 
     <div class="card hide" id="sendCard">
@@ -121,7 +121,7 @@
   </div>
 </div>
 
-<script src="scc-core.js"></script>
+<script src="scc-core.js?v=2"></script>
 <script>
 (function () {
 'use strict';
@@ -226,7 +226,7 @@ function run() {
     R.score = g.total ? g.correct / g.total : 0;
     R.points = Math.round((rule === 'all' ? (g.perfect ? pts : 0) : pts * R.score) * 100) / 100;
     R.seconds = A.total != null ? A.total : A.seconds; R.after = A.total != null ? Math.max(0, A.total - A.seconds) : null;
-    R.started = A.started; R.steps = A.ops.length; R.undos = A.ops.filter(function (o) { return o.op === 'u' || o.op === 'r' || o.op === 'd'; }).length;
+    R.started = A.started; R.steps = A.ops.filter(function (o) { return o.op !== 'e'; }).length; R.undos = A.ops.filter(function (o) { return o.op === 'u' || o.op === 'r' || o.op === 'd'; }).length;
     R.submitted = A.submitted && !isNaN(A.submitted) ? A.submitted : null;
     var m = [];
     g.groups.forEach(function (x) {
@@ -243,6 +243,7 @@ function run() {
     if (!A.sealOk) flag('edited', true);
     if (q.p !== '1') flag('not a submit link');
     if (q.lock !== '1' || q.per !== '1') flag('not exam', true);
+    if (q.test === '1') flag('self-test (Test me)', true);
     if (codes.length && codes.indexOf(q.s) < 0) flag('code ' + (q.s || '?'), true);
     if (q.n !== nExp) flag('n=' + q.n, true);
     if (it.expected && it.expected !== q.s) flag('variant: got ' + q.s + ', asked ' + it.expected, true);
@@ -300,6 +301,7 @@ function flagTip(t) {
     [/^edited/, 'The link failed its seal: it was changed by hand after the tool created it.'],
     [/^not a submit/, 'This is a working link, not one made with Create my submission link.'],
     [/^not exam/, 'The link is missing exam mode (lock=1) or per-student graphs (per=1), so it may not be the exam question.'],
+    [/^self-test/, 'The link comes from the practice page\'s Test me button (a self-test on a random graph), not from the exam question.'],
     [/^code /, 'The exam code is not one of the codes in Settings.'],
     [/^n=/, 'The graph has a different number of vertices than Settings.'],
     [/^variant/, 'The link\'s exam code differs from the question variant this student was given in Canvas.'],

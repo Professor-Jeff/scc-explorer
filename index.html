@@ -96,6 +96,12 @@
   .narr { margin-top: .5rem; padding: .5rem .7rem; border-left: 4px solid var(--accent); background: #f3f7ff; border-radius: 6px; font-size: 1rem; min-height: 2.4rem; line-height: 1.4; }
   body:not(.demo) .narr { display: none; }
   body.demo #steplog, body.demo #pbInfo { display: none; }
+  .testwrap { max-width: 1200px; margin: 0 auto; padding: 0 1rem; }
+  #testReport { margin: .5rem 0 0; border-color: var(--accent); }
+  #testReport h2 { display: flex; align-items: center; }
+  #testReport h2 .sp { flex: 1; } #testReport h2 .score { font-size: 1.5rem; }
+  #testReport dl { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .8rem; font-size: .9rem; margin: .5rem 0; }
+  #testReport dt { color: var(--muted); } #testReport dd { margin: 0; }
   footer { text-align: center; color: var(--muted); font-size: .8rem; padding-bottom: 1rem; }
   footer a { color: var(--muted); }
 </style>
@@ -107,6 +113,10 @@
   <div class="meta" id="meta"></div>
 </header>
 
+<div class="testwrap">
+  <div class="banner" id="testBar" hidden><b>Self-test.</b> No Check, answer or condensed views until you end the test. Group every vertex, then press End test for your report. <button id="endTestBtn" title="Stop here and see the report">End test</button></div>
+  <div class="card" id="testReport" hidden></div>
+</div>
 <main>
   <section class="card">
     <div class="bar editonly" id="practiceBar">
@@ -114,6 +124,7 @@
         <select id="sizeSel" title="How many vertices the practice graph has. Changing it makes a new random graph."></select>
       </label>
       <button id="newGraphBtn" title="Make a new random practice graph with this many vertices. Your current groups are cleared.">New graph</button>
+      <button id="testBtn" title="A fresh graph with no Check, answer or condensed views until you end the test, then a report on how you did">Test me</button>
       <span class="grow"></span>
       <button id="showAnsBtn" title="Color each vertex by the true SCC it belongs to (practice graphs only). Your groups are not changed.">Show answer</button>
       <button id="demoBtn" title="Make a link that plays a correct answer on this graph, click by click, with each step explained. Anyone with the link sees the answer.">Demo link…</button>
@@ -182,7 +193,7 @@
 <div id="cursor" aria-hidden="true"></div>
 
 
-<script src="scc-core.js"></script>
+<script src="scc-core.js?v=2"></script>
 <script>
 (function () {
 'use strict';
@@ -202,7 +213,7 @@ function readHash(src) { return SCC.readHash(src === undefined ? location.hash :
 function enc(v) { return encodeURIComponent(v).replace(/%3A/g, ':').replace(/%2F/gi, '/'); }
 function buildHash(extra) {
   var q = Object.assign({}, Q, extra || {}), parts = [];
-  ['s', 'n', 'lock', 'per', 'r', 't0', 'name', 'p', 'at', 'a'].forEach(function (k) { if (q[k] !== undefined && q[k] !== '' && q[k] !== null) parts.push(k + '=' + enc(q[k])); });
+  ['s', 'n', 'test', 'lock', 'per', 'r', 't0', 'name', 'p', 'at', 'a'].forEach(function (k) { if (q[k] !== undefined && q[k] !== '' && q[k] !== null) parts.push(k + '=' + enc(q[k])); });
   if (q.a || q.p) parts.push('z=' + seal(q));
   return '#' + parts.join('&');
 }
@@ -217,7 +228,11 @@ function saveHash() {
 }
 function practiceSeed() { var c = 'abcdefghjkmnpqrstuvwxyz23456789', s = ''; for (var i = 0; i < 6; i++) s += c[Math.floor(Math.random() * c.length)]; return s; }
 function isPracticeSeed(s) { return /^[a-z0-9]{6}$/.test(s || '') && !Q.lock && !Q.per; }
-function canSee() { return isPracticeSeed(Q.s) || instructor || demo; }   // answers, Check, condensed views
+function canSee() { return (isPracticeSeed(Q.s) && !testing()) || instructor || demo; }
+/* Self-test (test=1): Check and the answer views stay hidden until the
+   student presses End test (grouping is never "finished" on its own). */
+function testEndIndex() { for (var i = 0; i < ops.length; i++) if (ops[i].op === 'e') return i + 1; return -1; }
+function testing() { return Q.test === '1' && !playback && testEndIndex() < 0; }   // answers, Check, condensed views
 
 /* ================= instructor key (hash only; key itself not in source) ================= */
 var instructor = false;
@@ -265,6 +280,7 @@ function load() {
   if (!playback) saveHash();
   setupChrome();
   renderAll();
+  renderReport();
   document.getElementById('feedback').innerHTML = '';
   if (restored) document.getElementById('feedback').innerHTML = '<div class="fb info">Restored the saved work for <b>' + esc(Q.name) + '</b> on this computer. Not you? <button id="freshBtn" title="Not your work? Clear it from this computer and start this question with a new, empty answer.">Start fresh</button></div>';
   if (sealDropped) document.getElementById('feedback').innerHTML = '<div class="fb bad">The answers in this link were edited by hand, so they were not loaded. Start from an empty answer.</div>';
@@ -283,7 +299,9 @@ function setupChrome() {
   var exam = !!(Q.lock || Q.per);
   // no instructor link while a student is answering an exam (playback and practice keep it)
   document.getElementById('keyLink').parentNode.style.display = exam && !playback && !instructor ? 'none' : '';
-  document.getElementById('practiceBar').style.display = exam ? 'none' : '';
+  document.getElementById('practiceBar').style.display = exam || testing() ? 'none' : '';
+  $('testBtn').style.display = Q.test === '1' ? 'none' : '';
+  $('testBar').hidden = !testing();
   document.getElementById('checkBtn').style.display = canSee() ? '' : 'none';
   document.getElementById('showAnsBtn').style.display = canSee() ? '' : 'none';
   document.getElementById('viewBar').style.display = canSee() ? '' : 'none';   // it reveals errors, so gated like Check
@@ -309,7 +327,7 @@ function setupChrome() {
     var when = Q.at ? new Date(parseInt(Q.at, 36)) : null;
     document.getElementById('pbBanner').innerHTML =
       '<div style="font-size:1.35rem;font-weight:700;margin-bottom:.2rem">' + (Q.name ? esc(Q.name) : '<i style="color:var(--bad)">(no name given)</i>') + '</div>' +
-      '<b>Playback</b> of a submitted answer' + (when && !isNaN(when) ? ', submitted ' + when.toLocaleString() : '') +
+      '<b>Playback</b> of a submitted answer' + (Q.test === '1' ? ' (a self-test from Test me)' : '') + (when && !isNaN(when) ? ', submitted ' + when.toLocaleString() : '') +
       '. Step through it with the controls; this view is read-only.' +
       (!Q.lock ? '<div class="fb info" style="margin:.5rem 0 0">Practice-mode link (no <code>lock=1</code>): not taken from an exam link.</div>' : '') +
       (sealBad ? '<div class="fb bad" style="margin:.5rem 0 0"><b>⚠ This link was edited after it was created.</b> Its steps, times and answer may not be what the student actually did in the page.</div>' : '');
@@ -330,8 +348,9 @@ function record(op) {
   $('linkArea').hidden = true; if (!$('submitBox').hidden) unassignedWarn();
   document.getElementById('feedback').innerHTML = '';
   renderAll();
+  if (op.op === 'e') { setupChrome(); renderAll(); renderReport(); }
 }
-function canUndo() { var depth = 0; for (var i = ops.length - 1; i >= 0; i--) { if (ops[i].op === 'u') depth++; else if (depth) depth--; else return true; } return false; }
+function canUndo() { var depth = 0; for (var i = ops.length - 1; i >= 0; i--) { if (ops[i].op === 'e') continue; if (ops[i].op === 'u') depth++; else if (depth) depth--; else return true; } return false; }
 function movable(ids, g) { return ids.filter(function (v) { return cur().assign[v] !== g; }).sort(num); }
 
 /* ================= rendering ================= */
@@ -411,7 +430,7 @@ function renderPlayback() {
     (tot != null ? ' · submitted at ' + fmtT(tot) + ' (' + fmtT(Math.max(0, tot - times[ops.length])) + ' after the last step)' : '');
   var lis = '<li data-k="0" title="Jump to the start" class="' + (view === 0 ? 'cur' : '') + '"><span class="t">0:00</span><span>Start: all vertices unassigned</span></li>';
   var undone = [], stack = [];
-  ops.forEach(function (o, i) { if (o.op === 'u') undone[i] = stack.pop(); else stack.push(i); });
+  ops.forEach(function (o, i) { if (o.op === 'u') undone[i] = stack.pop(); else if (o.op !== 'e') stack.push(i); });
   ops.forEach(function (o, i) {
     var k = i + 1, what = describe(o, states[i], states[k]);
     if (o.op === 'u' && undone[i] !== undefined) what += ' <span style="color:var(--muted)">(' + describe(ops[undone[i]], states[undone[i]], states[undone[i] + 1]) + ')</span>';
@@ -429,6 +448,7 @@ function describe(o, before, after) {
   if (o.op === 'm') return o.g < 0 ? 'Unassign ' + ids : 'Move ' + ids + ' into group ' + gName(o.g);
   if (o.op === 'd') return 'Dissolve group ' + gName(o.g);
   if (o.op === 'r') return 'Start over';
+  if (o.op === 'e') return 'End test';
   return 'Undo';
 }
 function fmtT(s) { var m = Math.floor(s / 60), r = s % 60; return m + ':' + (r < 10 ? '0' : '') + r; }
@@ -473,6 +493,23 @@ function fixTip(s, x) {
     return '💡 Perhaps you should drag ' + from.join(' and ') + ' into group ' + gName(x.g) + '?';
   }
   return '';
+}
+/* the end-of-test report, as of the End test step */
+function renderReport() {
+  var k = testEndIndex(), box = $('testReport');
+  if (Q.test !== '1' || playback || k < 0) { box.hidden = true; return; }
+  var s = states[k], r = grade(s), pct = Math.round(100 * r.correct / r.total);
+  var times = [0]; ops.forEach(function (o, i) { times.push(times[i] + o.dt); });
+  var undos = ops.slice(0, k).filter(function (o) { return o.op === 'u' || o.op === 'r' || o.op === 'd'; }).length;
+  box.innerHTML = '<h2>Test report <span class="sp"></span><span class="score">' + pct + '%</span></h2>' +
+    '<p class="meta" style="margin:0 0 .3rem">Scored like the exam: SCCs identified exactly, out of ' + r.total + '.</p>' +
+    '<dl><dt>Result</dt><dd>' + (r.perfect ? '<b style="color:var(--ok)">✓ every SCC exactly right</b>' : r.correct + ' of ' + r.total + ' SCCs exactly right') + '</dd>' +
+    '<dt>Time</dt><dd>' + fmtT(times[k]) + '</dd><dt>Undos, dissolves, start overs</dt><dd>' + undos + '</dd></dl>' +
+    r.items.map(function (it) { return '<div class="fb ' + it[0] + '">' + it[1] + '</div>'; }).join('') +
+    '<p class="hint">Check, Show answer and the condensed views are back on for this graph. <b>Test me</b> again for a fresh graph.</p>' +
+    '<div class="bar" style="margin:0"><button id="againBtn" class="primary">Test me again</button></div>';
+  box.hidden = false;
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 function showGrade(s) {
   var r = grade(s), h = '<div class="fb ' + (r.perfect ? 'ok' : 'info') + '"><b>' + (r.perfect ? 'All correct! ' : '') + r.correct + ' of ' + r.total + '</b> SCCs identified exactly.</div>';
@@ -568,6 +605,13 @@ $('showAnsBtn').onclick = function () { showAns = !showAns; if (!showAns && cond
 $('condBtn').onclick = function () { condMode = condMode === 'true' ? null : 'true'; renderAll(); };
 $('condGroupsBtn').onclick = function () { condMode = condMode === 'groups' ? null : 'groups'; renderAll(); };
 $('newGraphBtn').onclick = function () { location.hash = '#s=' + practiceSeed() + '&n=' + $('sizeSel').value; };
+function testMe() { location.hash = '#s=' + practiceSeed() + '&n=' + Q.n + '&test=1'; }
+$('testBtn').onclick = testMe;
+$('endTestBtn').onclick = function () {
+  var un = cur().assign.filter(function (g) { return g < 0; }).length;
+  if (confirm((un ? un + ' vertex' + (un > 1 ? 'es are' : ' is') + ' still unassigned. ' : '') + 'End the test now and see your report?')) record({ op: 'e' });
+};
+document.addEventListener('click', function (ev) { if (ev.target.id === 'againBtn') testMe(); });
 $('sizeSel').onchange = function () { location.hash = '#s=' + practiceSeed() + '&n=' + this.value; };
 document.addEventListener('keydown', function (ev) {
   if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA') return;

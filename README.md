@@ -39,7 +39,7 @@ Check / Show answer), `per=1` per-student graph,
 
 Action log: `<seconds since previous step><op><payload>` joined by `_`:
 `n3.5.7` new group, `m2:3.5` move into group 2 (`mx:` = unassign), `d2`
-dissolve group 2, `r` start over, `u` undo.
+dissolve group 2, `r` start over, `u` undo, `e` end self-test.
 
 Check names, under each wrong group, the move that fixes it ("💡 Perhaps
 you should move 2 out of group A?", "drag 3 into group C?", "merge group B
@@ -48,6 +48,26 @@ into group A?"), like the dojos' practice hints.
 Check / Show answer / grading are offered only for practice seeds (six
 lowercase letters/digits, no `lock`/`per`). For any other seed they need the
 instructor key (footer "instructor" link); the page stores only its SHA-256.
+
+## Test me (self-test)
+
+Practice pages have a **Test me** button: a fresh random graph with
+`test=1`. Check, Show answer, the condensed views, demo links and the 💡
+hints stay hidden until the student presses **End test** (grouping is never
+"finished" on its own; the button warns if vertices are still unassigned).
+Then a **test report** shows the exam-style score (SCCs identified exactly),
+time, undos / dissolves / start overs, and the Check lines with their hints;
+the answer views come back for a review. End test is logged (`e`) and is
+skipped by Undo.
+
+Exam protection does not depend on hiding this: answers are offered only for
+practice seeds (six lowercase letters/digits) or with the key, and exam
+seeds like `F26-FINAL-1` never qualify. **Never use a six-character
+lowercase seed for an exam**: deleting `lock=1` would turn it into a
+practice graph. A Test me link submitted as an exam answer is flagged red
+in the grader (*not exam*, *self-test*). Like `r` and `t0`, `test` is added
+to the seal only when present, so older links keep their seals and adding
+or removing `test=1` by hand breaks the seal.
 
 ## Demo links
 
