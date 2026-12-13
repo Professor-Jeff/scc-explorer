@@ -112,3 +112,13 @@ Edit `index.html` and push to `main`. GitHub Pages redeploys within about a minu
   Each score goes to the essay answer containing that exact link (matched by
   its seal) on the student's latest finished attempt, via the Quiz Submissions
   API; already-scored answers are skipped unless overwrite is ticked.
+- Canvas clock checks (the page is client-side, so a determined student can
+  forge a link; these catch the careless ways): the CSV's `submitted` time is
+  Canvas's own, and a link whose submit time is more than 5 min later is
+  flagged red ("link made … after the Canvas submit"). The bookmarklet's
+  Review also checks each link's start and submit times against that
+  attempt's `started_at`/`finished_at` (±5 min for device clocks) and does
+  not post rows outside it. Re-drag the bookmarklet after updating the grader.
+  (KS Dojo's "same as built-in run" and "even timing" flags are not used here:
+  a clean answer is one step per group, about 4 steps, which the "too fast"
+  flag already covers, and is too short to judge timing.)

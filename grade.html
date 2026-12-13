@@ -105,7 +105,7 @@
         <button id="csvBtn" title="Download every row as a CSV: names, scores, points, mistakes, answer key, timing, flags and links.">Download CSV</button>
       </div>
       <div class="tablewrap"><table id="tbl"></table></div>
-      <p class="hint">Flags: <b>edited</b> link failed its seal · <b>not exam</b> missing <code>lock=1</code>/<code>per=1</code> · <b>self-test</b> made with the practice page's Test me · <b>code</b> not one of the exam codes · <b>variant</b> link's code differs from the question the student was given · <b>name?</b> link name doesn't match the Canvas name · <b>dup link</b>/<b>same graph</b>/<b>same steps</b> shared with another row · <b>fast</b> perfect answer quicker than the threshold or with no exploration · <b>late</b> after the deadline. <b>Groups condensed</b> collapses each of the student's groups to one node: red cycles mean groups that can't be separate SCCs, red borders mean a group that isn't strongly connected (click a picture to enlarge). <b>Time</b> is start to submit; <b>*</b> marks older links without a start time (first open to last step only).</p>
+      <p class="hint">Flags: <b>edited</b> link failed its seal · <b>not exam</b> missing <code>lock=1</code>/<code>per=1</code> · <b>self-test</b> made with the practice page's Test me · <b>code</b> not one of the exam codes · <b>variant</b> link's code differs from the question the student was given · <b>name?</b> link name doesn't match the Canvas name · <b>dup link</b>/<b>same graph</b>/<b>same steps</b> shared with another row · <b>fast</b> perfect answer quicker than the threshold or with no exploration · <b>late</b> after the deadline · <b>link made … after the Canvas submit</b> the link's own submit time is later than Canvas's (more than 5 min; a real submit link is made before the quiz is turned in). The <b>SCC → Canvas</b> bookmarklet also checks each link's start and submit times against the Canvas attempt and does not post rows outside it. <b>Groups condensed</b> collapses each of the student's groups to one node: red cycles mean groups that can't be separate SCCs, red borders mean a group that isn't strongly connected (click a picture to enlarge). <b>Time</b> is start to submit; <b>*</b> marks older links without a start time (first open to last step only).</p>
     </div>
 
     <div class="card hide" id="sendCard">
@@ -178,6 +178,14 @@ function normName(s) {
   if (s.indexOf(',') >= 0) { var p = s.split(','); s = p.slice(1).join(' ') + ' ' + p[0]; }   // "Last, First"
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(function (t) { return t.length > 1; });
 }
+/* Canvas's own submit time from the Student Analysis CSV ("2026-12-10 21:41:23 UTC").
+   Canvas sets it on its server, so a student cannot change it. */
+function canvasTime(str) {
+  if (!str) return null;
+  var t = String(str).trim().replace(/ UTC$/, 'Z').replace(/^(\d{4}-\d\d-\d\d) /, '$1T');
+  var d = new Date(t); return isNaN(d) ? null : d;
+}
+var CLOCK_SLACK_MIN = 5;   // student device clocks drift; allow this much either way
 function namesMatch(a, b) {
   var A = normName(a), B = normName(b);
   if (!A.length || !B.length) return false;
@@ -251,6 +259,9 @@ function run() {
     else if (it.canvasName && !namesMatch(it.canvasName, q.name)) flag('name?', true);
     if (it.nLinks > 1) flag(it.nLinks + ' links (graded last)');
     if (deadline && R.submitted && R.submitted > deadline) flag('late', true);
+    var cSub = canvasTime(it.canvasSubmitted);
+    if (cSub && R.submitted && R.submitted - cSub > CLOCK_SLACK_MIN * 60000)
+      flag('link made ' + Math.round((R.submitted - cSub) / 60000) + ' min after the Canvas submit', true);
     if (g.perfect && (R.seconds < fast || (R.undos === 0 && R.steps <= g.total))) flag('fast: ' + R.seconds + 's, ' + R.steps + ' steps');
     return R;
   });
@@ -384,10 +395,11 @@ function feedback(R) {
 }
 $('copyGrades').onclick = async function () {
   var rows = RESULTS.filter(function (R) { return R.post && R.uid && R.A; }).map(function (R) {
-    return { uid: R.uid, name: R.canvas, z: R.A.q.z || '', score: R.points, comment: $('withComment').checked ? feedback(R) : '' };
+    return { uid: R.uid, name: R.canvas, z: R.A.q.z || '', score: R.points, comment: $('withComment').checked ? feedback(R) : '',
+             t0: R.started ? +R.started : null, at: R.submitted ? +R.submitted : null };
   });
   if (!rows.length) { $('copyGradesMsg').textContent = 'No rows ticked to post.'; return; }
-  var payload = JSON.stringify({ tool: 'scc-grader', v: 1, of: +$('pts').value || 0, rows: rows });
+  var payload = JSON.stringify({ tool: 'scc-grader', v: 2, of: +$('pts').value || 0, slack: CLOCK_SLACK_MIN, rows: rows });
   try { await navigator.clipboard.writeText(payload); $('copyGradesMsg').textContent = 'Copied ' + rows.length + ' score' + (rows.length > 1 ? 's' : '') + '. Now click the bookmark on the quiz in Canvas.'; }
   catch (e) { $('copyGradesMsg').textContent = 'Could not copy automatically.'; prompt('Copy this:', payload); }
 };
@@ -447,11 +459,18 @@ function canvasPoster() {
         var ans = hist && (hist.submission_data || []).filter(function (d) { return d.text && row.z && d.text.indexOf('z=' + row.z) >= 0; })[0];
         if (!ans) { p.status = 'graded link not found in this attempt\'s answers'; return p; }
         p.qs = qs; p.qid = ans.question_id; p.prev = ans.points;
+        // the link's start and submit times must fall inside this Canvas attempt (Canvas's own server clock)
+        var slack = (P.slack || 5) * 60000, st = Date.parse(qs.started_at), en = Date.parse(qs.finished_at || qs.end_at || '');
+        function hm(ms) { return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+        if (row.t0 == null || row.at == null) { p.status = 'link has no start/submit time: check it by hand'; return p; }
+        if (!isNaN(st) && row.t0 < st - slack) { p.status = 'link started ' + hm(row.t0) + ', before this attempt began (' + hm(st) + '): check it by hand'; return p; }
+        if (!isNaN(en) && row.at > en + slack) { p.status = 'link submitted ' + hm(row.at) + ', after this attempt ended (' + hm(en) + '): check it by hand'; return p; }
         var scored = ans.correct !== 'undefined' && ans.correct !== undefined;   // ungraded essays report correct: "undefined"
         if (scored && !ow) { p.status = 'already scored ' + ans.points + ' (skipped)'; return p; }
         p.ok = true; p.status = 'ready' + (scored ? ' (replaces ' + ans.points + ')' : ''); return p;
       });
-      head.innerHTML = '<p style="margin:4px 0"><b>' + h(Qz.title) + '</b>: scores out of ' + h(P.of) + ' per question; make sure that matches the question\'s points in this quiz.</p>';
+      head.innerHTML = '<p style="margin:4px 0"><b>' + h(Qz.title) + '</b>: scores out of ' + h(P.of) + ' per question; make sure that matches the question\'s points in this quiz. ' +
+        'Each link\'s start and submit times are checked against the Canvas attempt (±' + h(P.slack || 5) + ' min for device clocks); rows outside it are not posted.</p>';
       draw();
     } catch (e) { out.innerHTML = '<p style="color:#b42318">Could not read the quiz: ' + h(e.message || e) + '</p>'; }
   };
